@@ -73,3 +73,33 @@ export function similarIssues(target, candidates, limit = 5, minScore = 0.25) {
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
+
+/** Pairwise duplicate suspects across a list of issues (O(n^2), n<=100). */
+export function duplicateSuspects(issues, limit = 5, minScore = 0.5) {
+  const out = [];
+  for (let i = 0; i < issues.length; i++)
+    for (let j = i + 1; j < issues.length; j++) {
+      const [m] = similarIssues(issues[i], [issues[j]], 1, minScore);
+      if (m) out.push({ a: issues[i].key, b: issues[j].key, summaryA: issues[i].fields.summary, summaryB: issues[j].fields.summary, score: m.score });
+    }
+  return out.sort((x, y) => y.score - x.score).slice(0, limit);
+}
+
+/** Project health summary: stuck list, blocked-issue roots, duplicate suspects, 0-100 score. */
+export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now() } = {}) {
+  const open = issues.filter((i) => !isDone(i));
+  const stuck = stuckReport(open, minDays, now);
+  const blocked = open.filter((i) => blockedBy(i).length).slice(0, 10);
+  const rootMap = {};
+  for (const b of blocked) {
+    const { rootBlockers } = await traceBlockers(b.key, getIssue);
+    for (const r of rootBlockers) (rootMap[r] ??= []).push(b.key);
+  }
+  const rootBlockers = Object.entries(rootMap)
+    .map(([key, blocks]) => ({ key, blocks }))
+    .sort((a, b) => b.blocks.length - a.blocks.length);
+  const duplicates = duplicateSuspects(open);
+  const pct = (n) => (open.length ? n / open.length : 0);
+  const score = Math.round(100 * (1 - Math.min(1, 0.5 * pct(stuck.length) + 0.3 * pct(blocked.length) + 0.2 * pct(duplicates.length * 2))));
+  return { openCount: open.length, score, stuck: stuck.slice(0, 10), rootBlockers, duplicates };
+}

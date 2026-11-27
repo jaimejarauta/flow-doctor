@@ -1,6 +1,6 @@
 # HANDOFF - Codegeist 2026 (deadline 2026-12-22 12:00 PT = 21:00 Madrid; aim Dec 18)
 Verdict: eligible (Spain allowed, solo ok). Idea: Flow Doctor (flow-doctor/), Forge rovo:mcp app, Software Teams + Best MCP bonus.
-Status: logic + manifest done, 4 tests pass. Nothing deployed (needs your login).
+Status: logic + manifest + UI Kit panel + skill.md + seed script done, 7 tests pass, manifest validated offline (`node scripts/validate-manifest.mjs`; expect only app.id/app.rovo notes). Nothing deployed (needs your login).
 
 ## Owner steps
 1. Node 24: `nvm install 24 && nvm use 24`; `npm i -g @forge/cli`; `forge --version`.
@@ -10,6 +10,6 @@ Status: logic + manifest done, 4 tests pass. Nothing deployed (needs your login)
 5. `npm install && npm test && forge lint && forge deploy && forge install` (choose Jira, your site URL).
 6. Admin: Atlassian Administration -> Apps -> Sites -> site -> Connected apps -> Flow Doctor -> enable tools. Then `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/<APP_UUID>`; `/mcp`, authorize, ask "what is stuck in DEMO?"
 7. Fix any live Jira API quirks (see VERIFIED_FACTS unverified list), `forge logs`.
-8. Add `app.rovo` metadata (required from 2027-01-05), optional UI Kit panel, skill.md.
+8. `app.rovo`, the UI Kit panel (Jira project > Flow health) and `skill.md` are already in the repo. Seed data: `JIRA_SITE=x.atlassian.net JIRA_EMAIL=you@x JIRA_API_TOKEN=... node scripts/seed-demo.mjs` (try `--dry-run` first; token only via env). Open the Flow health page, set threshold 0d. Replace <APP_UUID> in skill.md; publish skill.md in the repo/Devpost write-up for the MCP bonus.
 9. Install link for judges: `forge install --upgrade`/ follow https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app
 10. Devpost: Join at https://codegeist2026.devpost.com/ (account + accept rules), record video (script flow-doctor/DEMO_SCRIPT.md), upload public to YouTube, submit with category Software Teams + bonus "Best app with Atlassian MCP" write-up.

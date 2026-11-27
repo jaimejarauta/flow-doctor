@@ -1,5 +1,12 @@
 # app.id is filled by `forge register`/`forge create` (owner login needed). See ../HANDOFF.md.
 modules:
+  jira:projectPage:
+    - key: flow-health-page
+      title: Flow health
+      render: native
+      resource: panel
+      resolver:
+        function: panel-resolver
   rovo:mcp:
     - key: flow-doctor-mcp
       name: Flow Doctor
@@ -53,12 +60,17 @@ modules:
           required: true
           description: Issue to compare, e.g. PAY-123
   function:
+    - key: panel-resolver
+      handler: index.handler
     - key: stuck
       handler: index.stuck
     - key: blockers
       handler: index.blockers
     - key: similar
       handler: index.similar
+resources:
+  - key: panel
+    path: src/frontend/index.jsx
 permissions:
   scopes:
     - read:jira-work
@@ -67,4 +79,11 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
+  rovo:
+    tag: flowdoc
+    description: Find stuck Jira issues, trace blocker chains and spot duplicate tickets
+    keywords:
+      - flow
+      - blockers
+      - triage
   # id: ari:cloud:ecosystem::app/<uuid>   <- added by forge create/register

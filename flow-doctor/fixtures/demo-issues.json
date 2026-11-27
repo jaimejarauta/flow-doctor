@@ -1,0 +1,262 @@
+{
+ "project": "DEMO",
+ "issues": [
+  {
+   "id": 0,
+   "summary": "Login page crashes on Safari after password reset",
+   "type": "Bug",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 1,
+   "summary": "Safari login crash after password reset",
+   "type": "Bug",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 2,
+   "summary": "Checkout total rounding error off by one cent",
+   "type": "Bug",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 3,
+   "summary": "Rounding error in checkout total",
+   "type": "Bug",
+   "status": 0,
+   "assigned": false
+  },
+  {
+   "id": 4,
+   "summary": "Migrate billing service to new queue",
+   "type": "Task",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 5,
+   "summary": "Provision new Kafka cluster",
+   "type": "Task",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 6,
+   "summary": "Approve security review for Kafka",
+   "type": "Task",
+   "status": 0,
+   "assigned": true
+  },
+  {
+   "id": 7,
+   "summary": "Update invoice PDF template",
+   "type": "Task",
+   "status": 1,
+   "assigned": false
+  },
+  {
+   "id": 8,
+   "summary": "Add SSO for enterprise customers",
+   "type": "Story",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 9,
+   "summary": "Implement SAML metadata endpoint",
+   "type": "Story",
+   "status": 0,
+   "assigned": true
+  },
+  {
+   "id": 10,
+   "summary": "Rotate signing certificates",
+   "type": "Task",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 11,
+   "summary": "Dark mode for dashboard",
+   "type": "Story",
+   "status": 2,
+   "assigned": false
+  },
+  {
+   "id": 12,
+   "summary": "Dashboard widget loads slowly",
+   "type": "Bug",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 13,
+   "summary": "Cache dashboard queries",
+   "type": "Task",
+   "status": 0,
+   "assigned": true
+  },
+  {
+   "id": 14,
+   "summary": "Write runbook for on-call",
+   "type": "Task",
+   "status": 2,
+   "assigned": true
+  },
+  {
+   "id": 15,
+   "summary": "Onboarding email copy review",
+   "type": "Task",
+   "status": 1,
+   "assigned": false
+  },
+  {
+   "id": 16,
+   "summary": "Export report as CSV",
+   "type": "Story",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 17,
+   "summary": "CSV export drops unicode characters",
+   "type": "Bug",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 18,
+   "summary": "Upgrade Postgres to 16",
+   "type": "Task",
+   "status": 0,
+   "assigned": true
+  },
+  {
+   "id": 19,
+   "summary": "Plan Postgres downtime window",
+   "type": "Task",
+   "status": 1,
+   "assigned": false
+  },
+  {
+   "id": 20,
+   "summary": "Audit log retention policy",
+   "type": "Story",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 21,
+   "summary": "Legal sign-off on retention policy",
+   "type": "Task",
+   "status": 0,
+   "assigned": true
+  },
+  {
+   "id": 22,
+   "summary": "Mobile app push notifications",
+   "type": "Story",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 23,
+   "summary": "Fix flaky payment integration test",
+   "type": "Bug",
+   "status": 1,
+   "assigned": false
+  },
+  {
+   "id": 24,
+   "summary": "Refactor permissions module",
+   "type": "Task",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 25,
+   "summary": "Document public API v2",
+   "type": "Task",
+   "status": 0,
+   "assigned": true
+  },
+  {
+   "id": 26,
+   "summary": "Rate limit public API",
+   "type": "Story",
+   "status": 1,
+   "assigned": true
+  },
+  {
+   "id": 27,
+   "summary": "Support ticket tagging rules",
+   "type": "Task",
+   "status": 0,
+   "assigned": false
+  },
+  {
+   "id": 28,
+   "summary": "Customer feedback survey rollout",
+   "type": "Task",
+   "status": 2,
+   "assigned": true
+  },
+  {
+   "id": 29,
+   "summary": "Remove legacy feature flags",
+   "type": "Task",
+   "status": 0,
+   "assigned": true
+  }
+ ],
+ "links": [
+  [
+   4,
+   5
+  ],
+  [
+   5,
+   6
+  ],
+  [
+   8,
+   9
+  ],
+  [
+   9,
+   10
+  ],
+  [
+   10,
+   8
+  ],
+  [
+   18,
+   19
+  ],
+  [
+   20,
+   21
+  ],
+  [
+   12,
+   13
+  ],
+  [
+   16,
+   17
+  ],
+  [
+   24,
+   25
+  ],
+  [
+   26,
+   25
+  ]
+ ],
+ "note": "links: [blockedIdx, blockerIdx]; status 0 todo,1 in progress,2 done; idx 8-9-10 is a deliberate cycle"
+}
