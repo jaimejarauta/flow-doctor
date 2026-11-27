@@ -1,0 +1,8 @@
+{
+  "name": "flow-doctor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/", "lint": "forge lint" },
+  "dependencies": { "@forge/api": "^8.5.1" }
+}
