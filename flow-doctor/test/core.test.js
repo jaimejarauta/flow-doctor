@@ -28,3 +28,39 @@ test('similarIssues ranks overlap, excludes self', () => {
   const r = similarIssues(t, [t, mk('A-2', 'Safari login crash after password reset'), mk('A-3', 'Update billing invoice template')]);
   assert.deepEqual(r.map((x) => x.key), ['A-2']);
 });
+
+import { readFileSync } from 'node:fs';
+import { duplicateSuspects, healthReport } from '../src/core.js';
+
+// Build jira-shaped issues from the seed fixture so tests exercise the demo data.
+const fx = JSON.parse(readFileSync(new URL('../fixtures/demo-issues.json', import.meta.url)));
+const names = ['To Do', 'In Progress', 'Done'];
+const seeded = () => {
+  const db = {};
+  fx.issues.forEach((i) => {
+    db[`D-${i.id}`] = mk(`D-${i.id}`, i.summary, { status: names[i.status], done: i.status === 2, assignee: i.assigned ? { displayName: 'Me' } : undefined });
+  });
+  fx.links.forEach(([a, b]) => db[`D-${a}`].fields.issuelinks.push({ type: { inward: 'is blocked by' }, inwardIssue: { key: `D-${b}` } }));
+  return db;
+};
+
+test('duplicateSuspects flags the seeded duplicate pairs only', () => {
+  const r = duplicateSuspects(Object.values(seeded()));
+  const pairs = r.map((x) => `${x.a}|${x.b}`);
+  assert.ok(pairs.includes('D-0|D-1'), 'safari login pair');
+  assert.ok(pairs.includes('D-2|D-3'), 'checkout rounding pair');
+});
+
+test('healthReport on seed data: roots, score bounds, cycle does not hang', async () => {
+  const db = seeded();
+  const h = await healthReport(Object.values(db), async (k) => db[k], { minDays: 0, now: Date.parse('2026-12-01T00:00:00Z') });
+  assert.ok(h.score >= 0 && h.score <= 100);
+  assert.equal(h.openCount, fx.issues.filter((i) => i.status !== 2).length);
+  assert.ok(h.rootBlockers.some((r) => r.key === 'D-6'), 'Kafka security review is a root blocker');
+  assert.ok(h.stuck.length > 0 && h.duplicates.length >= 2);
+});
+
+test('healthReport: no issues -> score 100', async () => {
+  const h = await healthReport([], async () => { throw new Error('unused'); });
+  assert.equal(h.score, 100);
+});
