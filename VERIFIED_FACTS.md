@@ -30,3 +30,19 @@
 - Seeded issues cannot be backdated: stuck threshold 0d needed for demo (panel has a selector).
 - Submission count so far; Devpost registration may need account (owner).
 - Whether the local Node 26 matters (CLI warns; use nvm 24 for deploy).
+
+## RE-VERIFIED 2026-11-28 (curl of https://codegeist2026.devpost.com/rules and https://codegeist2026.devpost.com/ ; WebFetch returns 403, curl with a browser UA works)
+- Participants now 5,976 (home page). Judging period 2027-01-05 13:00 PT .. 2027-02-03 17:00 PT.
+- Stage One pass/fail: "reasonably fits the theme and reasonably applies the required APIs/SDKs".
+- Stage Two, equally weighted (official wording, rules section 6):
+  - Technological Implementation: genuine, working, non-trivial implementation when tested, not a shallow wrapper or single hardcoded demo path.
+  - Design: complete, coherent product experience, not just a technical proof of concept.
+  - Potential Impact: credible, specific case for a real problem for a real audience; solution actually addresses it as demonstrated.
+  - Innovation/Idea: how creative/novel, differs from existing concepts.
+  - Presentation: video shows project working end-to-end; pitch says problem, who for, why it matters; easy to follow.
+  - Ties: highest score in the first criterion listed (Technological) wins.
+- Categories (rules section 4): Apps for Software Teams ("smarter code reviews, deployment awareness, issue triage that actually understands what matters"), Business Teams, Specialized Industries. Flow Doctor = Software Teams (issue triage).
+- Prizes (rules section 8): 1st $15,000 + 2 Team 2027 (AMER) tickets + Atlassian blog + Williams Racing swag; 2nd $8,000; 3rd $5,000 (1 per category each). Bonus $1,500 x6 each: Best Agents (rovo:agent / agentConnector / reusable rovo:skill + rovo:action), Best app with Atlassian MCP (rovo:mcp, optionally + open-source skill.md), Teamwork Graph, Marketplace published (listing or review-ticket link). One submission can win one Grand Prize AND one Bonus. Participation swag: first 300 eligible entrants.
+- Submission must: public YouTube video <5 min showing the app running (no third-party trademarks/copyrighted music); install link via https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app ; detailed config instructions for the judge environment; text description; explain how it meets the Forge/product requirement; choose Category + Bonus and give the Bonus write-up; English. App must install in a judge's test environment and "function as depicted in the video".
+- Also required to enter: free Atlassian Cloud Developer License (https://developer.atlassian.com/cloud/).
+- Rule gaps to remember: the MCP bonus text says "exposes tools via the Atlassian MCP server using rovo:mcp" - we do.
