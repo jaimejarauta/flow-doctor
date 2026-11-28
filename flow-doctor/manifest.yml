@@ -14,6 +14,7 @@ modules:
         - find-stuck-issues
         - trace-blockers
         - find-similar-issues
+        - project-health
   action:
     - key: find-stuck-issues
       name: Find stuck issues
@@ -59,6 +60,24 @@ modules:
           type: string
           required: true
           description: Issue to compare, e.g. PAY-123
+    - key: project-health
+      name: Project health
+      function: health
+      actionVerb: GET
+      description: >
+        One-call health check of a Jira project: 0-100 flow score, stuck issues,
+        root blockers ranked by how many issues they block, and duplicate suspects.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. PAY
+        days:
+          title: Minimum days in status
+          type: integer
+          required: false
+          description: Stuck threshold in days (default 7)
   function:
     - key: panel-resolver
       handler: index.handler
@@ -68,6 +87,8 @@ modules:
       handler: index.blockers
     - key: similar
       handler: index.similar
+    - key: health
+      handler: index.health
 resources:
   - key: panel
     path: src/frontend/index.jsx
