@@ -13,7 +13,7 @@ REST seeding (`scripts/seed-demo.mjs`) creates issues "now": no history. For a b
 ## 1. Shot list
 0:00-0:20 Problem: stand-up means clicking through boards; blockers hide in links; duplicates pile up. "Flow Doctor turns Jira into questions an agent can ask."
 0:20-0:50 One slide: Forge app, rovo:mcp, read-only scope, runs as the user. Show ~10 lines of manifest.
-0:50-1:30 MCP client connected to mcp.atlassian.com/forge/<id>: "What's stuck in DEMO for over a week?" Ranked list with nudges; click one issue in Jira.
+0:50-1:30 MCP client connected to mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f: "What's stuck in DEMO for over a week?" Ranked list with nudges; click one issue in Jira.
 1:30-2:10 "Why is DEMO-12 not shipping?" Blocker chain, root blockers, restricted-blocker note.
 2:10-2:30 "Any duplicates of DEMO-41?" Matches with scores.
 2:30-3:20 Depth: "When will DEMO's open issues be done?" 50/85/95% dates (and "beyond horizon" when data is thin); "where is time lost?" flow efficiency, bottleneck, aging WIP. Open Jira > Flow health: same numbers, plus the onboarding card on an empty project.
