@@ -2,7 +2,7 @@
 // Seeds ~30 issues + links into a Jira Cloud project from fixtures/demo-issues.json.
 // Credentials come from env only, never stored:
 //   JIRA_SITE=yoursite.atlassian.net JIRA_EMAIL=you@x.com JIRA_API_TOKEN=... node scripts/seed-demo.mjs [--dry-run]
-// NOTE: REST-created issues get "now" dates (no backdating, no status history). For history use the CSV import plan in DEMO_SCRIPT.md;
+// NOTE: REST-created issues get "now" dates (no backdating, no status history). For history use the CSV import plan in docs/demo-data.md;
 // "Stuck threshold" to 0d for the demo (or let the site age for a few days).
 import { readFileSync } from 'node:fs';
 const { JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN } = process.env;

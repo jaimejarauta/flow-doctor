@@ -1,4 +1,3 @@
-# app.id is filled by `forge register`/`forge create` (owner login needed). See ../HANDOFF.md.
 modules:
   jira:projectPage:
     - key: flow-health-page
@@ -57,9 +56,9 @@ modules:
       function: similar
       actionVerb: GET
       description: >
-        Use before filing or to clean up duplicates: finds open or recent issues
-        (90 days) in the same project whose summary and description resemble the
-        given issue key, ranked by similarity score.
+        Use before filing or to clean up duplicates: finds issues created in the
+        last 90 days in the same project whose summary words overlap the given
+        issue key, ranked by overlap score.
       inputs:
         issueKey:
           title: Issue key
@@ -71,8 +70,9 @@ modules:
       function: health
       actionVerb: GET
       description: >
-        Use for an overall project check: a 0-100 flow score with stuck issues,
-        root blockers ranked by how much work they block, and duplicate
+        Use when asked what to unblock today. Returns up to three actions
+        (owner, reason, issues freed), root blockers ranked by issues blocked,
+        a 0-100 flow score with its breakdown, stuck issues and duplicate
         suspects. For delivery dates use forecast-delivery.
       inputs:
         projectKey:

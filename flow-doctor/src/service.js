@@ -29,7 +29,8 @@ export const searchRoute = (jql, fields, { expand, pageToken } = {}) => {
   return route`/rest/api/3/search/jql?${q}`;
 };
 const search = (jql, fields = FIELDS, expand) => paginate((pageToken) => jira(searchRoute(jql, fields, { expand, pageToken })), MAX_PAGES);
-const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}`);
+// changelog lets a root blocker report how long it has been idle
+const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}&expand=changelog`);
 
 const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 
@@ -37,8 +38,8 @@ export async function stuck({ projectKey: p, days = 7 }) {
   const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog');
   const rows = stuckReport(issues, nDays(days));
   const c = capList(rows, STUCK_LIMIT);
-  // total = all stuck issues found; returned = list length; truncated = list was cut to STUCK_LIMIT; partial = the search itself hit its page cap
-  return { project: p, thresholdDays: nDays(days), total: c.total, count: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, issues: c.items };
+  // truncated: the list was cut to STUCK_LIMIT; partial: the search itself hit its page cap. Clients must report both.
+  return { project: p, thresholdDays: nDays(days), total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, issues: c.items };
 }
 
 export async function blockers({ issueKey: k }) {
@@ -58,7 +59,7 @@ export async function health({ projectKey: p, days = 7 }) {
   return { partial: truncated, ...(await healthReport(issues, getIssue, { minDays: nDays(days) })) };
 }
 
-// Limits: <= 5 pages x 100 issues per search, 84-day window; ~ms CPU for 10k trials. Capped results are flagged `partial`.
+// Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.
 const F = 'summary,status,created,resolutiondate,statuscategorychangedate';
 // "Done" = status category (works without a Resolution); completion date = Resolution date, else category-change date.
 const DONE_JQL = (p) => `project = "${p}" AND statusCategory = Done AND statusCategoryChangedDate >= -84d ORDER BY statusCategoryChangedDate DESC`;

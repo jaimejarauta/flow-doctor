@@ -1,2 +1,9 @@
 node_modules/
 .DS_Store
+# internal planning notes, kept locally
+HANDOFF.md
+NOTES.md
+OWNER_STEPS.md
+STRATEGY.md
+VERIFIED_FACTS.md
+reviews/
