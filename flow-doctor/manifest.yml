@@ -23,8 +23,7 @@ modules:
       function: stuck
       actionVerb: GET
       description: >
-        List open Jira issues in a project that have sat in their current status
-        longer than N days, oldest first, with assignee and a nudge reason.
+        Use for stand-up triage when the question is what is idle. Lists open issues in a project idle in their current status for at least N days (default 7), oldest first, each with assignee and a nudge (assign, ask or split); flags partial when the search was capped. For why an issue is blocked use trace-blockers; for an overall summary use project-health.
       inputs:
         projectKey:
           title: Project key
@@ -41,8 +40,7 @@ modules:
       function: blockers
       actionVerb: GET
       description: >
-        Follow "is blocked by" links from an issue recursively and return the
-        dependency chain plus the root blockers that are not Done.
+        Use when asked why one issue is late or blocked. Follows is-blocked-by links recursively from an issue key and returns the dependency tree, the root blockers that are not Done, a cycle flag for dependency loops, and truncated or restricted markers when the chain is incomplete. Needs an issue key, not a project key.
       inputs:
         issueKey:
           title: Issue key
@@ -54,8 +52,7 @@ modules:
       function: similar
       actionVerb: GET
       description: >
-        Find open or recent issues in the same project whose summary overlaps with
-        the given issue, to spot duplicates during triage.
+        Use at triage to check whether an issue is a duplicate. Compares one issue's summary with issues created in the same project in the last 90 days and returns matches scored 0-1 (token overlap, suggest linking at 0.5 or higher). Needs an issue key; flags partial when capped.
       inputs:
         issueKey:
           title: Issue key
@@ -67,8 +64,7 @@ modules:
       function: health
       actionVerb: GET
       description: >
-        One-call health check of a Jira project: 0-100 flow score, stuck issues,
-        root blockers ranked by how many issues they block, and duplicate suspects.
+        Use first for a broad question like how healthy is this project. One call returns a 0-100 flow score, stuck issues, root blockers ranked by how many issues they block, and duplicate suspects. For timing and delivery questions use flow-metrics or forecast-delivery instead.
       inputs:
         projectKey:
           title: Project key
@@ -85,9 +81,7 @@ modules:
       function: flow
       actionVerb: GET
       description: >
-        Cycle-time percentiles (p50/p85/p95) from resolved issues' changelogs, flow
-        efficiency (active vs waiting time), the status where time piles up, and
-        open issues that have outlived the historical p50/p85 (aging WIP alerts).
+        Use for where does time go or are we slower than usual. Rebuilds status timelines from resolved issues' changelogs: cycle-time percentiles (p50/p70/p85/p95), flow efficiency (active vs waiting time), the status where time piles up, and aging WIP (open issues older than historical p50 = watch, p85 = overdue). Not a date forecast; use forecast-delivery for that.
       inputs:
         projectKey:
           title: Project key
@@ -99,9 +93,7 @@ modules:
       function: forecastDelivery
       actionVerb: GET
       description: >
-        Monte Carlo forecast (10,000 simulations over the last 12 weeks of
-        throughput): dates by which the remaining issues will be done at 50, 85
-        and 95 percent confidence.
+        Use for when will it be done or will we hit a date. Monte Carlo (10,000 seeded simulations over the last 12 weeks of throughput): dates by which the remaining issues finish at 50, 85 and 95 percent confidence. Commit to p85. Returns error when there is no history or the backlog is too large to count (pass remaining), and null dates for runs that do not finish within 104 weeks.
       inputs:
         projectKey:
           title: Project key
