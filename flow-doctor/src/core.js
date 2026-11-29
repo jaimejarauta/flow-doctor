@@ -120,7 +120,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const dupAll = duplicateSuspects(open, Infinity);
   const pct = (n) => (open.length ? n / open.length : 0);
   const score = Math.round(100 * (1 - Math.min(1, 0.5 * pct(stuck.length) + 0.3 * pct(blockedAll.length) + 0.2 * pct(dupAll.length * 2))));
-  return { openCount: open.length, score, blockedCount: blockedAll.length, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, traceTruncated: truncated || blockedAll.length > traceLimit };
+  return { openCount: open.length, score, blockedCount: blockedAll.length, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated || blockedAll.length > traceLimit };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */
@@ -134,4 +134,10 @@ export async function paginate(fetchPage, maxPages = 5) {
     pages++;
   } while (token && pages < maxPages);
   return { issues, pages, truncated: Boolean(token) };
+}
+
+/** Cap a list and say so: {items, total, returned, truncated}. */
+export function capList(rows, limit) {
+  const items = rows.slice(0, limit);
+  return { items, total: rows.length, returned: items.length, truncated: items.length < rows.length };
 }

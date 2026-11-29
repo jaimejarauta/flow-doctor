@@ -1,10 +1,11 @@
 import api, { route } from '@forge/api';
 import { flowReport, forecast, weeklyThroughput, throughputWeeks } from './flow.js';
-import { stuckReport, traceBlockers, similarIssues, healthReport, paginate } from './core.js';
+import { stuckReport, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
 const ISSUE = /^([A-Z][A-Z0-9_]+)-\d+$/;
+const STUCK_LIMIT = 25;
 const MAX_PAGES = 5; // request budget: up to 5 pages x 100 issues per search
 const projectKey = (k) => { if (!PROJECT.test(k)) throw new Error('Invalid project key'); return k; };
 const issueKey = (k) => { if (!ISSUE.test(k)) throw new Error('Invalid issue key'); return k; };
@@ -35,7 +36,9 @@ const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 export async function stuck({ projectKey: p, days = 7 }) {
   const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog');
   const rows = stuckReport(issues, nDays(days));
-  return { project: p, thresholdDays: nDays(days), count: rows.length, partial: truncated, issues: rows.slice(0, 25) };
+  const c = capList(rows, STUCK_LIMIT);
+  // total = all stuck issues found; returned = list length; truncated = list was cut to STUCK_LIMIT; partial = the search itself hit its page cap
+  return { project: p, thresholdDays: nDays(days), total: c.total, count: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, issues: c.items };
 }
 
 export async function blockers({ issueKey: k }) {
@@ -45,7 +48,9 @@ export async function blockers({ issueKey: k }) {
 export async function similar({ issueKey: k }) {
   const target = await getIssue(issueKey(k));
   const { issues, truncated } = await search(`project = "${k.split('-')[0]}" AND created >= -90d ORDER BY created DESC`);
-  return { issueKey: k, partial: truncated, matches: similarIssues(target, issues) };
+  const all = similarIssues(target, issues, Infinity);
+  const c = capList(all, 5);
+  return { issueKey: k, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, matches: c.items };
 }
 
 export async function health({ projectKey: p, days = 7 }) {
@@ -70,7 +75,8 @@ export async function forecastDelivery({ projectKey: p, remaining }) {
   projectKey(p);
   const d = await searchDone(p);
   const o = remaining == null ? await searchOpen(p) : null;
-  const n = remaining ?? o.issues.length;
+  if (remaining != null && !(Number.isInteger(Number(remaining)) && Number(remaining) >= 0)) throw new Error('remaining must be a non-negative integer');
+  const n = remaining == null ? o.issues.length : Number(remaining);
   const weeks = throughputWeeks(d.issues, d.truncated);
   const fc = o?.truncated ? { remaining: n, error: `Open backlog exceeds ${n} fetched issues: pass "remaining" explicitly` } : forecast(weeklyThroughput(d.issues, weeks), n);
   return { project: p, partial: { done: d.truncated, open: Boolean(o?.truncated) }, ...fc };
