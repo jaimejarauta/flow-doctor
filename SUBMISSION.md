@@ -38,14 +38,6 @@ Agents need question-shaped tools, not API wrappers; permissions-as-caller makes
 ## What's next
 Write actions behind confirmation (assign, link duplicates), Confluence and Bitbucket signals (stale PRs blocking issues), Marketplace listing.
 
-## Video shot list (target 4:00, hard cap 4:30, no music, English)
-1. 0:00-0:25 Problem on screen: a board, a hidden blocker link, two duplicate bugs. Voice: "Dashboards count; they don't diagnose."
-2. 0:25-0:50 One slide: Forge app -> rovo:mcp -> any MCP client / Rovo agent; read-only scope; runs as the user. Show 15 lines of manifest.
-3. 0:50-1:30 An MCP client (terminal text only, no logos) connected to the MCP URL: "What's stuck in DEMO for over a week?" Ranked list; click the top issue in Jira to prove it.
-4. 1:35-2:20 "Why is DEMO-12 not shipping?" Chain, root blockers, cycle warning; open the links in Jira.
-5. 2:20-2:50 "Is DEMO-41 a duplicate?" Matches with scores.
-6. 2:50-3:20 "How healthy is DEMO?" project-health: score + top root blocker; then open Jira > Flow health panel showing the same numbers.
-6b. 3:20-3:50 Depth: "When will the 12 open issues in DEMO be done?" -> 50/85/95% dates from the Monte Carlo; "Where does time get lost?" -> flow efficiency, bottleneck status, overdue aging-WIP items; show the same in the Flow health panel. Mention seeded, deterministic, unit-tested on changelog fixtures.
-7. 3:50-4:10 Second user with less access sees less (permissions). Terminal: `npm test` green. Show skill.md.
-8. 4:10-4:25 Impact line (stand-up from 15 min to 1 prompt), install link and repo, "judge setup is 4 steps in the description".
+## Video shot list (target under 3:00; rules allow up to 5:00; no music, English)
+Shot-by-shot script: docs/VIDEO_SCRIPT.md (about 2:50). The forecast and flow-metrics shots need real status history on DEMO (run flow-doctor/scripts/age-demo.mjs daily, see flow-doctor/DEMO_SCRIPT.md).
 Rules: only show your own data/logos; no third-party trademarks or marketing assets (no Atlassian, Anthropic, Cursor logos; plain terminal text and Jira UI footage only; say "an MCP client", not product names, in titles/thumbnail); no copyrighted music.
