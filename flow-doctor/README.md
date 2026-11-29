@@ -25,6 +25,7 @@ The Jira project page **Flow health** (UI Kit) renders health (stuck, root block
 - Blocker traversal shares one issue cache with the health search, has a node/time budget, prints repeated nodes once, and reports 403/404 blockers as `restricted` instead of failing.
 - The bottleneck is the status with the most time, including waiting statuses such as Blocked or In Review. Waiting statuses (names matching blocked/wait/hold/backlog/to do/pending/review/queue) count against flow efficiency (documented heuristic).
 - Forecast resamples weekly throughput with replacement until the backlog is exhausted (104-week horizon; trials that do not finish are reported as "beyond horizon" with null dates, never as fake dates; dates are UTC); it refuses to forecast with zero history.
+- List caps are explicit: `find-stuck-issues` returns `total` (all stuck issues found), `returned` and `truncated` (list cut at 25); `project-health` has `stuckCount`/`stuckTruncated` (list of 10) and `duplicateCount`/`duplicatesTruncated`; `find-similar-issues` has `total`/`returned`/`truncated` (5 shown). Clients must say "showing N of M" when `truncated` is true.
 - Runtime limits: per search at most 5 pages of 100 issues (84-day done window; larger projects are flagged `partial`); the simulation is ~10 ms CPU, far under Forge's function timeout (check the current limit in the Forge docs before raising trials/window). Memory 256 MB is ample.
 - Not built: a write action (comment/label with the diagnosis). Confirmation semantics for `rovo:mcp` write tools are not verified in ../VERIFIED_FACTS.md, and the app is deliberately read-only (single scope `read:jira-work`).
 
@@ -32,7 +33,7 @@ The Jira project page **Flow health** (UI Kit) renders health (stuck, root block
 1. Open the install link, install on a Jira site.
 2. Consent: the app calls Jira as the invoking user. The first time a user connects from an external MCP client, they must authorize in the browser; if a tool answers "no access", open the connected-apps list (Atlassian Administration > Apps > Connected apps, and the user's own Atlassian account > Connected apps) and confirm Flow Doctor has consent for that user. Admins may also need to enable the tools.
    Atlassian Administration > Apps > Sites > your site > Connected apps > Flow Doctor > enable tools (rovo:mcp is Preview and needs admin opt-in).
-3. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/<APP_UUID>`, run `/mcp`, authorize, ask "what is stuck in DEMO?".
+3. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`, run `/mcp`, authorize, ask "what is stuck in DEMO?".
 4. No MCP client? Jira project > Flow health shows the same data (the onboarding card there prints the exact MCP command with this app's UUID). A new project has no history: stuck lists and forecasts stay empty until issues age and get resolved; set the threshold to 0 days, or load history with the CSV plan in DEMO_SCRIPT.md.
 
 ## Dev

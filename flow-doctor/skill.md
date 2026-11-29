@@ -9,7 +9,7 @@ Six read-only tools, always called with a Jira project key (`PAY`) or issue key 
 
 ## Setup (30 seconds)
 1. Admin: Atlassian Administration > Apps > Sites > your site > Connected apps > Flow Doctor > enable tools (`rovo:mcp` is Preview and needs admin opt-in).
-2. Client: `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/<APP_UUID>` (any MCP client with HTTP transport works; use that URL).
+2. Client: `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f` (any MCP client with HTTP transport works; use that URL).
 3. Run `/mcp`, authorize in the browser once, then ask: "What is stuck in PAY?".
 
 ## Which tool?
@@ -28,7 +28,7 @@ When: "what should we unblock today?", "stand-up for PAY".
 2. `find-stuck-issues(projectKey="PAY", days=7)` (use 3 for a fast team): oldest first, each with a `nudge` (assign / ask / split).
 3. `trace-blockers(issueKey=<top 3 stuck>)`. Report `rootBlockers` that recur across chains first: one root unblocks several issues.
 Output: top 3 actions, each with owner, issue key and the nudge.
-Caveats: `partial: true` means the search hit its cap (5 pages x 100 issues): say the list is a lower bound. `traceTruncated` or `restrictedBlockers` means some blockers were unreadable or too deep: say the chain may be incomplete, never invent them.
+Caveats: `find-stuck-issues` returns `total`, `returned` and `truncated`: lists are capped (stuck 25, health stuck 10, similar 5), so when `truncated: true` say "showing `returned` of `total`", never present the list as complete. `partial: true` means the search hit its cap (5 pages x 100 issues): say the list is a lower bound. `traceTruncated` or `restrictedBlockers` means some blockers were unreadable or too deep: say the chain may be incomplete, never invent them.
 Prompt: "Run stand-up triage for PAY: what is stuck over 5 days and what do we unblock first?"
 
 ## Playbook 2: Blocker root-cause
@@ -42,7 +42,7 @@ Prompt: "Why is PAY-123 not shipping? Show the chain and who owns the root block
 When: "will we make the date?", "when will the N open issues be done?".
 1. `flow-metrics(projectKey="PAY")`: `cycleDays` p50/p85/p95, `flowEfficiencyPct`, `bottleneck`, `aging` (open issues past historical p50 = `watch`, past p85 = `overdue`).
 2. `forecast-delivery(projectKey="PAY", remaining=N)` (omit `remaining` to use all open issues). Monte Carlo: 10,000 runs over the last 12 weeks of throughput, seeded (same data, same answer).
-3. Compare to the target date. Commit to `confidence.p85`; call `p50` optimistic; `p95` the safe date. Then name the `bottleneck` and `overdue` aging items as the levers.
+3. Compare to the target date. Quote `confidence.p85` as the planning date; call `p50` optimistic and `p95` conservative. These are estimates that assume throughput stays like the last 12 weeks and scope stays fixed; say so. Then name the `bottleneck` and `overdue` aging items as the levers.
 Caveats: `error` set (no history, or backlog bigger than fetched: pass `remaining`) means no forecast; relay it, do not guess. `capped: true` or `beyondHorizonPct > 0` means some runs did not finish within 104 weeks (that date is null). `partial` means history was truncated and fewer weeks were used. Dates are UTC.
 Prompt: "Will we finish the 12 open PAY issues by Dec 20? Give 50/85/95% dates and what to fix first."
 
