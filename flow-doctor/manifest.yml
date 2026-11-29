@@ -15,6 +15,8 @@ modules:
         - trace-blockers
         - find-similar-issues
         - project-health
+        - flow-metrics
+        - forecast-delivery
   action:
     - key: find-stuck-issues
       name: Find stuck issues
@@ -78,6 +80,39 @@ modules:
           type: integer
           required: false
           description: Stuck threshold in days (default 7)
+    - key: flow-metrics
+      name: Flow metrics
+      function: flow
+      actionVerb: GET
+      description: >
+        Cycle-time percentiles (p50/p85/p95) from resolved issues' changelogs, flow
+        efficiency (active vs waiting time), the status where time piles up, and
+        open issues that have outlived the historical p50/p85 (aging WIP alerts).
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. PAY
+    - key: forecast-delivery
+      name: Forecast delivery
+      function: forecastDelivery
+      actionVerb: GET
+      description: >
+        Monte Carlo forecast (10,000 simulations over the last 12 weeks of
+        throughput): dates by which the remaining issues will be done at 50, 85
+        and 95 percent confidence.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. PAY
+        remaining:
+          title: Issues remaining
+          type: integer
+          required: false
+          description: Number of issues to finish (default all open issues in the project)
   function:
     - key: panel-resolver
       handler: index.handler
@@ -89,6 +124,10 @@ modules:
       handler: index.similar
     - key: health
       handler: index.health
+    - key: flow
+      handler: index.flow
+    - key: forecastDelivery
+      handler: index.forecastDelivery
 resources:
   - key: panel
     path: src/frontend/index.jsx

@@ -8,11 +8,15 @@ const App = () => {
   const ctx = useProductContext();
   const [data, setData] = useState();
   const [err, setErr] = useState();
+  const [fl, setFl] = useState();
   const [days, setDays] = useState(7);
   const projectKey = ctx?.extension?.project?.key;
   useEffect(() => {
     if (projectKey) invoke('health', { projectKey, days }).then(setData).catch((e) => setErr(String(e)));
   }, [projectKey, days]);
+  useEffect(() => {
+    if (projectKey) invoke('flow', { projectKey }).then(setFl).catch(() => setFl({ error: true }));
+  }, [projectKey]);
 
   if (err) return <SectionMessage appearance="error" title="Flow Doctor failed"><Text>{err}</Text></SectionMessage>;
   if (!data) return <Spinner label="Diagnosing flow" />;
@@ -39,6 +43,20 @@ const App = () => {
       {data.duplicates.length ? data.duplicates.map((d) => (
         <Text key={d.a + d.b}>{d.a} ~ {d.b} ({Math.round(d.score * 100)}%): {d.summaryA}</Text>
       )) : <Text>No likely duplicates.</Text>}
+      <Heading size="medium">Delivery forecast (Monte Carlo)</Heading>
+      {!fl ? <Spinner label="Simulating" /> : fl.error || fl.forecast?.error ? <Text>Not enough resolved issues in the last 12 weeks to forecast.</Text> : (
+        <Stack space="space.100">
+          <Inline space="space.100"><Text>{fl.forecast.remaining} open issues done by</Text>
+            <Lozenge appearance="success">50%: {fl.forecast.confidence.p50}</Lozenge>
+            <Lozenge appearance="inprogress">85%: {fl.forecast.confidence.p85}</Lozenge>
+            <Lozenge appearance="removed">95%: {fl.forecast.confidence.p95}</Lozenge></Inline>
+          <Text>Cycle time p50/p85/p95: {fl.cycleDays.p50}/{fl.cycleDays.p85}/{fl.cycleDays.p95} days. Flow efficiency {fl.flowEfficiencyPct}%. Time piles up in: {fl.bottleneck ?? 'n/a'}.</Text>
+          <Heading size="small">Aging WIP</Heading>
+          {fl.aging.length ? fl.aging.map((a) => (
+            <Text key={a.key}><Lozenge appearance={a.alert === 'overdue' ? 'removed' : 'inprogress'}>{a.alert}</Lozenge> <Link href={`/browse/${a.key}`}>{a.key}</Link> {a.note}</Text>
+          )) : <Text>No issue is older than the historical median.</Text>}
+        </Stack>
+      )}
     </Stack>
   );
 };
