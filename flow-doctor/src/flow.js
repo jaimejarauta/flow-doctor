@@ -1,12 +1,13 @@
+import { historyComplete } from './core.js';
 // Flow analytics: cycle-time distribution, flow efficiency, aging WIP, Monte Carlo forecast.
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
 const WAIT = /blocked|wait|hold|backlog|to ?do|pending|review|queue|icebox/i; // name heuristic, no per-site config yet
 const BACKLOG = /backlog|to ?do|open|icebox|new|selected|ready|triage/i; // statuses before work starts
 
-/** Completion time of a finished issue: Resolution date, else when it entered the Done status category. */
+/** Completion time of a finished issue: the last transition into its (done) status category, so a reopened-and-redone issue uses its latest completion. Falls back to Resolution date. */
 export const completedAt = (i) => {
-  const t = Date.parse(i.fields.resolutiondate ?? i.fields.statuscategorychangedate);
+  const t = Date.parse(i.fields.statuscategorychangedate ?? i.fields.resolutiondate);
   return Number.isNaN(t) ? null : t;
 };
 
@@ -25,8 +26,6 @@ export function timeline(issue, now = Date.now()) {
   out.push({ status: cur, from: at, to: Math.max(at, end) });
   return out;
 }
-
-const historyComplete = (i) => !(i.changelog?.total > (i.changelog?.histories?.length ?? 0));
 
 /** Work start = entry into the first non-backlog status (creation if born in one). null = unknown (still in backlog, never worked, truncated history). */
 function startOf(issue, tl) {
@@ -104,6 +103,7 @@ const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a 
 export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = Date.now(), maxWeeks = 104 } = {}) {
   const date = (w) => (w == null ? null : new Date(now + w * 7 * DAY).toISOString().slice(0, 10)); // UTC calendar date
   if (remaining <= 0) return { remaining, trials: 0, dateBasis: 'UTC', weeks: { p50: 0, p85: 0, p95: 0 }, confidence: { p50: date(0), p85: date(0), p95: date(0) }, horizonWeeks: maxWeeks };
+  if (!weekly.length) return { remaining, trials: 0, error: 'History read covers less than one full week: cannot forecast' };
   if (!weekly.some((x) => x > 0)) return { remaining, trials: 0, error: 'No completed issues in the history window: cannot forecast' };
   const rnd = mulberry32(seed), res = [];
   for (let t = 0; t < trials; t++) {
@@ -121,7 +121,7 @@ export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = D
 /** History window in weeks: 12, or only the span actually fetched when the fetch was cut off (newest-first). */
 export function throughputWeeks(done, truncated, now = Date.now()) {
   const cs = done.map(completedAt).filter((c) => c != null);
-  return truncated && cs.length ? Math.max(1, Math.min(12, Math.floor((now - Math.min(...cs)) / (7 * DAY)))) : 12;
+  return truncated && cs.length ? Math.min(12, Math.floor((now - Math.min(...cs)) / (7 * DAY))) /* complete weeks only; the cutoff week is dropped */ : 12;
 }
 
 /**
@@ -135,5 +135,6 @@ export function flowReport(done, open, { now = Date.now(), remaining = open.leng
   const fc = openTruncated && remaining === open.length
     ? { remaining, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
     : forecast(weeklyThroughput(done, weeks, now), remaining, { now });
-  return { ...stats, aging: agingWip(open, stats, now).slice(0, 10), forecast: fc, partial: { done: doneTruncated, open: openTruncated, throughputWeeksUsed: weeks } };
+  const agingAll = agingWip(open, stats, now);
+  return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, throughputWeeksUsed: weeks } };
 }

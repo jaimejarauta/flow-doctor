@@ -61,7 +61,7 @@ export async function health({ projectKey: p, days = 7 }) {
 // Limits: <= 5 pages x 100 issues per search, 84-day window; ~ms CPU for 10k trials. Capped results are flagged `partial`.
 const F = 'summary,status,created,resolutiondate,statuscategorychangedate';
 // "Done" = status category (works without a Resolution); completion date = Resolution date, else category-change date.
-const DONE_JQL = (p) => `project = "${p}" AND statusCategory = Done AND (resolved >= -84d OR (resolution is EMPTY AND statusCategoryChangedDate >= -84d)) ORDER BY statusCategoryChangedDate DESC`;
+const DONE_JQL = (p) => `project = "${p}" AND statusCategory = Done AND statusCategoryChangedDate >= -84d ORDER BY statusCategoryChangedDate DESC`;
 const searchDone = (p, expand) => search(DONE_JQL(p), F, expand);
 const searchOpen = (p, expand) => search(`${openJql(p)} ORDER BY created ASC`, F, expand);
 

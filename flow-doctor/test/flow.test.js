@@ -103,5 +103,23 @@ test('flowReport: truncated open backlog withholds the default forecast; truncat
   const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
   const open = [mk('O-1', 5, [], null, 'To Do')];
   assert.match(flowReport(done, open, { now, openTruncated: true }).forecast.error, /remaining/);
-  assert.equal(flowReport(done, open, { now, doneTruncated: true }).partial.throughputWeeksUsed, 1);
+  const r = flowReport(done, open, { now, doneTruncated: true });
+  assert.equal(r.partial.throughputWeeksUsed, 0); // only 3 days read: no complete week
+  assert.match(r.forecast.error, /less than one full week/);
+  const old = [mk('D-2', 60, [[50, 'To Do', 'In Progress'], [20, 'In Progress', 'Done']], 20)];
+  assert.equal(flowReport(old, open, { now, doneTruncated: true }).partial.throughputWeeksUsed, 2); // 20d = 2 full weeks, cutoff week dropped
+});
+
+test('reopened issue: latest done-category entry wins over a stale Resolution date', () => {
+  const i = mk('R-1', 60, [[50, 'To Do', 'In Progress'], [40, 'In Progress', 'Done'], [30, 'Done', 'In Progress'], [5, 'In Progress', 'Done']], 40);
+  i.fields.statuscategorychangedate = d(5);
+  assert.deepEqual(weeklyThroughput([i], 8, now), [1, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(cycleStats([i], now).cycleDays.p50, 45);
+});
+
+test('aging WIP list is capped at 10 with total/returned/truncated', () => {
+  const done = [mk('D-1', 40, [[30, 'To Do', 'In Progress'], [28, 'In Progress', 'Done']], 28)];
+  const open = Array.from({ length: 13 }, (_, n) => mk(`O-${n}`, 90, [], null, 'In Progress'));
+  const r = flowReport(done, open, { now });
+  assert.deepEqual([r.agingTotal, r.agingReturned, r.agingTruncated, r.aging.length], [13, 10, true, 10]);
 });

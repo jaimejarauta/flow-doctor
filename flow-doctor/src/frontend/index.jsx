@@ -26,7 +26,12 @@ const Section = ({ title, state, retry, children }) => (
   </Stack>
 );
 
-const Partial = ({ on }) => on ? <SectionMessage appearance="warning" title="Partial data"><Text>More issues exist than were read (request budget reached). Numbers cover the most recent issues only.</Text></SectionMessage> : null;
+const Partial = ({ search, trace, order }) => (search || trace) ? (
+  <SectionMessage appearance="warning" title="Partial data">
+    {search ? <Text>The search hit its limit of 500 issues, so some issues were not read ({order}). Counts are lower bounds.</Text> : null}
+    {trace ? <Text>Blocker tracing hit its depth, node or time budget: some blocker chains are incomplete.</Text> : null}
+  </SectionMessage>
+) : null;
 
 const Onboarding = ({ appId }) => (
   <SectionMessage appearance="discovery" title="New site or no history yet?">
@@ -62,8 +67,8 @@ const App = () => {
 
       <Section title="Health" state={h} retry={retryH}>{(data) => (
         <Stack space="space.150">
-          <Partial on={data.partial || data.traceTruncated} />
-          <Heading size="small">Stuck issues</Heading>
+          <Partial search={data.partial} trace={data.traceTruncated} order="oldest-updated first" />
+          <Heading size="small">Stuck issues{data.stuckTruncated ? ` (showing ${data.stuckReturned} of ${data.stuckCount})` : ''}</Heading>
           {data.stuck.length ? (
             <DynamicTable
               head={{ cells: ['Issue', 'Status', 'Days', 'Next step'].map((content) => ({ content })) }}
@@ -84,11 +89,11 @@ const App = () => {
 
       <Section title="Flow metrics" state={fl} retry={retryF}>{(f) => (
         <Stack space="space.150">
-          <Partial on={f.partial?.done || f.partial?.open} />
+          <Partial search={f.partial?.done || f.partial?.open} order="finished: newest first; open: oldest first" />
           {f.sample ? (
             <Text>Cycle time p50/p85/p95: {f.cycleDays.p50}/{f.cycleDays.p85}/{f.cycleDays.p95} days over {f.sample} finished issues. Flow efficiency {f.flowEfficiencyPct}%. Time piles up in: <Strong>{f.bottleneck ?? 'n/a'}</Strong>.</Text>
           ) : <Text>No finished issues with a known work start in the last 12 weeks: cycle-time stats unavailable.</Text>}
-          <Heading size="small">Aging WIP</Heading>
+          <Heading size="small">Aging WIP{f.agingTruncated ? ` (showing ${f.agingReturned} of ${f.agingTotal})` : ''}</Heading>
           {f.aging.length ? f.aging.map((a) => (
             <Text key={a.key}><Lozenge appearance={a.alert === 'overdue' ? 'removed' : 'inprogress'}>{a.alert}</Lozenge> <Link href={`/browse/${a.key}`}>{a.key}</Link> {a.note}</Text>
           )) : <Text>No in-progress issue is older than the historical median.</Text>}
