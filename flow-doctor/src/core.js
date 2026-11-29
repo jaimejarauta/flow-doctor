@@ -19,7 +19,7 @@ export function stuckReport(issues, minDays = 7, now = Date.now()) {
       key: i.key,
       summary: i.fields.summary,
       status: i.fields.status?.name,
-      assignee: i.fields.assignee?.displayName ?? 'UNASSIGNED',
+      assignee: ownerOf(i),
       days: daysInStatus(i, now),
       ...(historyComplete(i) ? {} : { estimated: true }), // changelog incomplete: age may be overstated
     }))
@@ -39,7 +39,18 @@ const blockedBy = (issue) => links(issue).map((l) => l.inwardIssue.key);
 // Links that still block: the linked issue's own status category is embedded in the link when Jira returns it.
 const openBlockers = (issue) => links(issue).filter((l) => l.inwardIssue.fields?.status?.statusCategory?.key !== 'done').map((l) => l.inwardIssue.key);
 
+const ownerOf = (issue) => issue.fields.assignee?.displayName ?? 'UNASSIGNED';
 const isDone = (issue) => issue.fields.status?.statusCategory?.key === 'done';
+
+/** What a person needs to act on a root blocker: who owns it and how long it has sat. */
+const blockerDetail = (issue, now) => ({
+  key: issue.key,
+  summary: issue.fields.summary,
+  status: issue.fields.status?.name,
+  assignee: ownerOf(issue),
+  idleDays: daysInStatus(issue, now),
+  ...(historyComplete(issue) ? {} : { estimated: true }),
+});
 const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
 
 /**
@@ -47,8 +58,8 @@ const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
  * opts.cache (Map) and opts.budget ({nodes, deadline}) can be shared across calls.
  * 403/404 (no permission / not visible) => node {restricted:true}; repeated nodes are emitted once.
  */
-export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 } } = {}) {
-  const roots = [], restricted = new Set(), expanded = new Set();
+export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Date.now(), cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 } } = {}) {
+  const roots = new Map(), restricted = new Set(), expanded = new Map(); // key -> node, so a repeat keeps its done flag
   let cycle = false, truncated = false;
   async function fetch(key) {
     if (cache.has(key)) return cache.get(key);
@@ -57,22 +68,22 @@ export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, cache = n
   }
   async function visit(key, depth, path) {
     if (path.includes(key)) { cycle = true; return { key, cycle: true }; }
-    if (expanded.has(key)) return { key, seeAbove: true };
+    if (expanded.has(key)) return { key, seeAbove: true, done: expanded.get(key).done };
     if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
     budget.nodes--;
     const issue = await fetch(key);
     if (!issue) { restricted.add(key); return { key, restricted: true }; }
-    expanded.add(key);
     const node = { key, summary: issue.fields.summary, status: issue.fields.status?.name, done: isDone(issue), blockedBy: [] };
+    expanded.set(key, node);
     if (node.done) return node;
     const next = depth >= maxDepth ? [] : openBlockers(issue);
     if (depth >= maxDepth && openBlockers(issue).length) { truncated = true; node.truncated = true; }
     for (const k of next) node.blockedBy.push(await visit(k, depth + 1, [...path, key]));
-    if (!node.truncated && node.blockedBy.every((c) => c.done) && depth > 0) roots.push(key);
+    if (!node.truncated && node.blockedBy.every((c) => c.done) && depth > 0) roots.set(key, blockerDetail(issue, now));
     return node;
   }
   const tree = await visit(rootKey, 0, []);
-  return { tree, rootBlockers: [...new Set(roots)], restricted: [...restricted], cycle, truncated };
+  return { tree, rootBlockers: [...roots.values()], restricted: [...restricted], cycle, truncated };
 }
 
 const STOP = new Set('the a an and or of to in on for with is are be this that it as at by from not no when after'.split(' '));
@@ -104,28 +115,56 @@ export function duplicateSuspects(issues, limit = 5, minScore = 0.5) {
   return out.sort((x, y) => y.score - x.score).slice(0, limit);
 }
 
-/** Project health summary: stuck list, blocked-issue roots, duplicate suspects, 0-100 score. */
+// Weights of the 0-100 flow score. Stuck work matters most because it is the only factor the team controls today.
+const WEIGHTS = { stuck: 0.5, blocked: 0.3, duplicates: 0.2 };
+
+/** Up to three concrete actions: root blockers by issues unblocked, then the oldest stuck issues that are not already covered. */
+function todayList(rootBlockers, stuck, blocked, limit = 3) {
+  const fromRoots = rootBlockers.slice(0, limit).map((r) => ({
+    issue: r.key,
+    summary: r.summary,
+    assignee: r.assignee,
+    action: r.assignee === 'UNASSIGNED' ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`,
+    why: `Blocks ${r.blocks.length} issue${r.blocks.length === 1 ? '' : 's'} (${r.blocks.join(', ')}); ${r.status}${r.estimated ? ', age unknown' : ` for ${r.idleDays}d`}.`,
+    unblocks: r.blocks,
+  }));
+  const covered = new Set([...rootBlockers.map((r) => r.key), ...blocked]); // a blocked issue is not the thing to chase
+  const fromStuck = stuck.filter((s) => !covered.has(s.key)).slice(0, limit - fromRoots.length)
+    .map((s) => ({ issue: s.key, summary: s.summary, assignee: s.assignee, action: s.nudge, why: `${s.status}${s.estimated ? ', age unknown' : ` for ${s.days}d`}, no open blocker.`, unblocks: [] }));
+  return [...fromRoots, ...fromStuck];
+}
+
+/** Project health: what to do today, the score with its breakdown, and the evidence behind both. */
 export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10 } = {}) {
   const open = issues.filter((i) => !isDone(i));
-  const stuck = stuckReport(open, minDays, now);
+  const aged = stuckReport(open, minDays, now);
+  // An issue with no usable history has no known age: report the count, never score it as stuck.
+  const stuck = aged.filter((r) => !r.estimated);
+  const unknownAgeCount = aged.length - stuck.length;
   const blockedAll = open.filter((i) => openBlockers(i).length);
   const cache = new Map(open.map((i) => [i.key, i])); // shared: search results double as the issue cache
   const budget = { nodes: 60, deadline: Date.now() + 15000 };
   const rootMap = {}, restricted = new Set();
   let truncated = false;
   for (const b of blockedAll.slice(0, traceLimit)) {
-    const r = await traceBlockers(b.key, getIssue, { cache, budget });
+    const r = await traceBlockers(b.key, getIssue, { cache, budget, now });
     truncated ||= r.truncated;
     r.restricted.forEach((k) => restricted.add(k));
-    for (const k of r.rootBlockers) (rootMap[k] ??= []).push(b.key);
+    for (const root of r.rootBlockers) (rootMap[root.key] ??= { ...root, blocks: [] }).blocks.push(b.key);
   }
-  const rootBlockers = Object.entries(rootMap)
-    .map(([key, blocks]) => ({ key, blocks }))
-    .sort((a, b) => b.blocks.length - a.blocks.length);
+  // Most issues unblocked first; ties go to the one that has sat longest.
+  const rootBlockers = Object.values(rootMap).sort((a, b) => b.blocks.length - a.blocks.length || b.idleDays - a.idleDays);
   const dupAll = duplicateSuspects(open, Infinity);
   const pct = (n) => (open.length ? n / open.length : 0);
-  const score = Math.round(100 * (1 - Math.min(1, 0.5 * pct(stuck.length) + 0.3 * pct(blockedAll.length) + 0.2 * pct(dupAll.length * 2))));
-  return { openCount: open.length, score, blockedCount: blockedAll.length, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated || blockedAll.length > traceLimit };
+  // Each factor is the share of open issues affected (each issue in a duplicate pair counts once), times its weight.
+  const lost = {
+    stuck: WEIGHTS.stuck * pct(stuck.length),
+    blocked: WEIGHTS.blocked * pct(blockedAll.length),
+    duplicates: WEIGHTS.duplicates * pct(new Set(dupAll.flatMap((d) => [d.a, d.b])).size),
+  };
+  const scoreBreakdown = Object.fromEntries(Object.entries(lost).map(([k, v]) => [k, Math.round(100 * Math.min(v, 1))]));
+  const score = Math.round(100 * (1 - Math.min(1, lost.stuck + lost.blocked + lost.duplicates)));
+  return { openCount: open.length, score, scoreBreakdown, unknownAgeCount, today: todayList(rootBlockers, stuck, blockedAll.map((i) => i.key)), blockedCount: blockedAll.length, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated || blockedAll.length > traceLimit };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */

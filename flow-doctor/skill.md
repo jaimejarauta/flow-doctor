@@ -1,58 +1,53 @@
 ---
 name: flow-doctor
-description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for daily stand-up triage ("what is stuck / what do we unblock today"), blocker root-cause ("why is PAY-123 not shipping"), sprint delivery confidence ("will we finish by date X", Monte Carlo forecast) and duplicate cleanup ("is this bug a duplicate"). Read-only.
+description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for stand-up triage ("what do we unblock today"), blocker root cause ("why is PAY-123 not shipping"), delivery confidence ("will we finish by date X") and duplicate checks ("is this bug a duplicate"). Read-only.
 ---
 
-# Flow Doctor skill
+# Flow Doctor
 
-Six read-only tools, always called with a Jira project key (`PAY`) or issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
+Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
 
-## Setup (30 seconds)
-1. Admin: Atlassian Administration > Apps > Sites > your site > Connected apps > Flow Doctor > enable tools (`rovo:mcp` is Preview and needs admin opt-in).
-2. Client: `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f` (any MCP client with HTTP transport works; use that URL).
-3. Run `/mcp`, authorize in the browser once, then ask: "What is stuck in PAY?".
+## Setup
+1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor (`rovo:mcp` is in preview).
+2. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. Any MCP client with HTTP transport works.
+3. Run `/mcp`, authorize once in the browser, then ask "What should we unblock in PAY?".
 
-## Which tool?
+## Which tool
 | Question | Tool |
 |---|---|
+| What do we unblock today? | `project-health(projectKey, days?)` |
+| Why is X late? | `trace-blockers(issueKey)` |
 | What is idle? | `find-stuck-issues(projectKey, days?)` |
-| What blocks issue X? | `trace-blockers(issueKey)` |
 | Is X a duplicate? | `find-similar-issues(issueKey)` |
-| One-shot overview | `project-health(projectKey, days?)` |
 | Where does time go? | `flow-metrics(projectKey)` |
 | When will it be done? | `forecast-delivery(projectKey, remaining?)` |
 
-## Playbook 1: Daily stand-up triage
-When: "what should we unblock today?", "stand-up for PAY".
-1. `project-health(projectKey="PAY")`: lead with `score` (0-100) and counts.
-2. `find-stuck-issues(projectKey="PAY", days=7)` (use 3 for a fast team): oldest first, each with a `nudge` (assign / ask / split).
-3. `trace-blockers(issueKey=<top 3 stuck>)`. Report `rootBlockers` that recur across chains first: one root unblocks several issues.
-Output: top 3 actions, each with owner, issue key and the nudge.
-Caveats: `find-stuck-issues` returns `total`, `returned` and `truncated`: lists are capped (stuck 25, health stuck 10, similar 5), so when `truncated: true` say "showing `returned` of `total`", never present the list as complete. `partial: true` means the search hit its cap (5 pages x 100 issues): say the list is a lower bound. `traceTruncated` or `restrictedBlockers` means some blockers were unreadable or too deep: say the chain may be incomplete, never invent them.
-Prompt: "Run stand-up triage for PAY: what is stuck over 5 days and what do we unblock first?"
+## Stand-up: what do we unblock today
+1. `project-health(projectKey="PAY")`. Read `today` first: up to three actions, each with `assignee`, `action`, `why` and `unblocks`. Report them in order, with the issue key and owner. Do not reorder them; they are already ranked by issues freed, then idle time.
+2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points.
+3. For one action that needs detail, call `trace-blockers(issueKey=<an issue it unblocks>)`.
+Use `days=3` for a fast team.
 
-## Playbook 2: Blocker root-cause
-When: "why is PAY-123 late / not shipping?".
-1. `trace-blockers(issueKey="PAY-123")`: tree of "is blocked by" links; `rootBlockers` are unresolved leaves.
-2. For each root blocker, `find-stuck-issues(projectKey=<its project>, days=0)` is optional; only use it to check whether the root is itself idle.
-Interpret: `cycle: true` means a dependency loop; name the issues in it and say a human must break it. `truncated: true` means depth/node/time budget reached. `restricted` lists blockers the user cannot see: say so and ask someone with access.
-Prompt: "Why is PAY-123 not shipping? Show the chain and who owns the root blocker."
+## Why is PAY-123 late
+1. `trace-blockers(issueKey="PAY-123")`. `rootBlockers` are the unresolved issues at the end of each chain, each with `assignee`, `status` and `idleDays`. Lead with the root that has an owner problem (`UNASSIGNED`) or the longest idle time.
+2. `cycle: true` means a dependency loop. Name the issues in it and say a person has to break it.
 
-## Playbook 3: Sprint delivery confidence
-When: "will we make the date?", "when will the N open issues be done?".
-1. `flow-metrics(projectKey="PAY")`: `cycleDays` p50/p85/p95, `flowEfficiencyPct`, `bottleneck`, `aging` (open issues past historical p50 = `watch`, past p85 = `overdue`).
-2. `forecast-delivery(projectKey="PAY", remaining=N)` (omit `remaining` to use all open issues). Monte Carlo: 10,000 runs over the last 12 weeks of throughput, seeded (same data, same answer).
-3. Compare to the target date. Quote `confidence.p85` as the planning date; call `p50` optimistic and `p95` conservative. These are estimates that assume throughput stays like the last 12 weeks and scope stays fixed; say so. Then name the `bottleneck` and `overdue` aging items as the levers.
-Caveats: `error` set (no history, or backlog bigger than fetched: pass `remaining`) means no forecast; relay it, do not guess. `capped: true` or `beyondHorizonPct > 0` means some runs did not finish within 104 weeks (that date is null). `partial` means history was truncated and fewer weeks were used. Dates are UTC.
-Prompt: "Will we finish the 12 open PAY issues by Dec 20? Give 50/85/95% dates and what to fix first."
+## Delivery confidence
+1. `flow-metrics(projectKey="PAY")`: `cycleDays`, `flowEfficiencyPct`, `bottleneck`, and `aging` (past the historical median is `watch`, past p85 is `overdue`).
+2. `forecast-delivery(projectKey="PAY", remaining=N)`; omit `remaining` to count all open issues. Quote `confidence.p85` as the planning date, call p50 optimistic and p95 conservative. Say it assumes throughput like the last 12 weeks and fixed scope. Then name the bottleneck and the overdue items as the levers.
 
-## Playbook 4: Duplicate cleanup
-When: a new bug arrives, or backlog grooming.
-1. `find-similar-issues(issueKey="PAY-456")`: matches from the last 90 days in the same project, scored 0-1.
-2. Suggest linking only when `score >= 0.5`; show both summaries and keys side by side. Below that, say "no strong duplicate".
-3. Backlog sweep: `project-health` lists top `duplicates` (`duplicateCount` is the full number); call `find-similar-issues` on each to confirm.
-Caveats: `partial: true` means the 90-day window was capped. Scores are token overlap, not semantic: ask the human to confirm before they close anything.
-Prompt: "Is PAY-456 a duplicate of something open?"
+## Duplicates
+1. `find-similar-issues(issueKey="PAY-456")`. Suggest linking only when `score >= 0.5`, showing both keys and summaries. Below that, say there is no strong duplicate.
+2. Scores are word overlap, not meaning. Ask a person to confirm before anything is closed.
+3. For a backlog sweep, take the `duplicates` from `project-health` and confirm each with this tool.
+
+## Caveats to relay
+- Lists are capped. When `truncated` is true, say "showing `returned` of `total`", never that the list is complete.
+- `partial: true` means the search hit its 500-issue cap: counts are lower bounds.
+- `traceTruncated`, `truncated` or `restricted` means a chain is incomplete, or contains issues the user cannot see. Say so and do not guess the missing issues.
+- `estimated: true` means the issue has no usable status history: its age is unknown, not a measured number of days. `project-health` leaves those issues out of the stuck count and reports `unknownAgeCount`.
+- `error` on a forecast means there is no history to forecast from. Relay it. A date after `horizonWeeks` is null, so say "beyond two years".
+- New projects have no history, so stuck lists and forecasts are empty. Say that instead of reporting a healthy project.
 
 ## Rules
-Read-only: never claim to have changed Jira; propose actions for a human. Quote issue keys verbatim. Cross-project: only same-project projectKey, one call per project. If a result looks empty on a new project, say history is missing (stuck lists and forecasts need aged and resolved issues).
+Never claim to have changed Jira. Propose actions for a person to take. Quote issue keys verbatim. One call per project.

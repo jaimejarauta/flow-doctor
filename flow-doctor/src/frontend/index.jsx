@@ -1,117 +1,266 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Text, Strong, Select, Heading, Stack, Inline, Lozenge, Link, DynamicTable, Spinner, SectionMessage, Button, useProductContext } from '@forge/react';
+import ForgeReconciler, {
+  Box, Button, DynamicTable, EmptyState, Heading, Inline, Link, Lozenge, ProgressBar, SectionMessage,
+  Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Text, xcss, useProductContext,
+} from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-const tone = (s) => (s >= 75 ? 'success' : s >= 50 ? 'inprogress' : 'removed');
-const msg = (e) => String(e?.message ?? e);
+const THRESHOLDS = [0, 3, 7, 14];
+const scoreAppearance = (s) => (s >= 75 ? 'success' : s >= 50 ? 'inprogress' : 'removed');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const browse = (key) => `/browse/${key}`;
 
-// Loads one resolver call; each section owns its loading/error state so one failure never blanks the page.
-const useCall = (name, payload, key) => {
-  const [s, setS] = useState({ loading: true });
-  const [n, setN] = useState(0);
+const tile = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150', minWidth: '140px' });
+const action = xcss({ backgroundColor: 'color.background.neutral', borderRadius: 'border.radius', padding: 'space.150' });
+
+// One resolver call per section, so a failure in one never blanks the page.
+function useCall(name, payload) {
+  const [state, setState] = useState({ loading: true });
+  const [attempt, setAttempt] = useState(0);
+  const key = JSON.stringify(payload);
   useEffect(() => {
-    if (!payload.projectKey) return;
-    setS({ loading: true });
-    invoke(name, payload).then((data) => setS({ data })).catch((error) => setS({ error: msg(error) }));
-  }, [key, n]);
-  return [s, () => setN(n + 1)];
+    if (!payload.projectKey) return undefined; // product context arrives asynchronously
+    let current = true; // drop the response if the threshold changed while it was in flight
+    setState({ loading: true });
+    invoke(name, payload)
+      .then((data) => current && setState({ data }))
+      .catch((e) => current && setState({ error: String(e?.message ?? e) }));
+    return () => { current = false; };
+  }, [key, attempt]);
+  return [state, () => setAttempt((n) => n + 1)];
+}
+
+const Loaded = ({ title, state, retry, children }) => {
+  if (state.loading) return <Spinner label={`Loading ${title}`} />;
+  if (state.error) {
+    return (
+      <SectionMessage appearance="error" title={`${title} could not be loaded`}>
+        <Text>{state.error}</Text>
+        <Button onClick={retry}>Try again</Button>
+      </SectionMessage>
+    );
+  }
+  return children(state.data);
 };
 
-const Section = ({ title, state, retry, children }) => (
+const Partial = ({ search, trace }) => (search || trace) && (
+  <SectionMessage appearance="warning" title="Partial data">
+    {search && <Text>The search stopped at 500 issues. Counts below are lower bounds.</Text>}
+    {trace && <Text>Some blocker chains were cut at the depth, node or time limit.</Text>}
+  </SectionMessage>
+);
+
+const Owner = ({ name }) => (name === 'UNASSIGNED' ? <Lozenge appearance="removed">Unassigned</Lozenge> : <Text>{name}</Text>);
+const Age = ({ days, estimated }) => <Text>{estimated ? 'unknown' : `${days}d`}</Text>;
+
+const issueCell = (key, summary) => ({
+  content: <Stack space="space.0"><Link href={browse(key)}>{key}</Link><Text>{summary}</Text></Stack>,
+});
+
+const Table = ({ head, rows }) => (
+  <DynamicTable head={{ cells: head.map((content) => ({ content })) }} rows={rows.map((cells, i) => ({ key: String(i), cells }))} />
+);
+
+// ---- Health tab ----
+
+const UnblockToday = ({ items }) => (
   <Stack space="space.100">
-    <Heading size="medium">{title}</Heading>
-    {state.loading ? <Spinner label={`Loading ${title}`} />
-      : state.error ? <SectionMessage appearance="error" title={`${title} unavailable`}><Text>{state.error}</Text><Button onClick={retry}>Retry</Button></SectionMessage>
-      : children(state.data)}
+    <Heading size="medium">Unblock today</Heading>
+    {items.length ? items.map((t, i) => (
+      <Box key={t.issue} xcss={action}>
+        <Stack space="space.050">
+          <Inline space="space.100" alignBlock="center">
+            <Text><Strong>{i + 1}.</Strong></Text>
+            <Link href={browse(t.issue)}>{t.issue}</Link>
+            <Text>{t.summary}</Text>
+          </Inline>
+          <Text><Strong>{t.action}.</Strong> {t.why}</Text>
+        </Stack>
+      </Box>
+    )) : <EmptyState header="Nothing to unblock" description="No open issue is blocked or has been idle past the threshold." />}
   </Stack>
 );
 
-const Partial = ({ search, trace, order }) => (search || trace) ? (
-  <SectionMessage appearance="warning" title="Partial data">
-    {search ? <Text>The search hit its limit of 500 issues, so some issues were not read ({order}). Counts are lower bounds.</Text> : null}
-    {trace ? <Text>Blocker tracing hit its depth, node or time budget: some blocker chains are incomplete.</Text> : null}
-  </SectionMessage>
-) : null;
+const ScoreBreakdown = ({ score, parts }) => (
+  <Stack space="space.100">
+    <Heading size="medium">Score</Heading>
+    <ProgressBar value={score / 100} appearance={score >= 75 ? 'success' : 'default'} />
+    <Text>
+      {score} = 100 - {parts.stuck} (stuck) - {parts.blocked} (blocked) - {parts.duplicates} (duplicates).
+      Each term is the share of open issues affected, weighted 50, 30 and 20.
+    </Text>
+  </Stack>
+);
 
-const Onboarding = ({ appId }) => (
-  <SectionMessage appearance="discovery" title="New site or no history yet?">
-    <Stack space="space.100">
-      <Text>Flow Doctor reads issue changelogs. A new project has no history, so stuck counts and forecasts stay empty until issues age and get resolved. Set the stuck threshold to 0d to see the report now.</Text>
-      <Text><Strong>Use the same tools from an AI agent (MCP):</Strong></Text>
-      <Text>claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/{appId ?? '<APP_UUID>'}</Text>
-      <Text>Then run /mcp, authorize, and ask "what is stuck in {'<PROJECT>'}?". An admin must first enable the tools under Atlassian Administration, Apps, Connected apps, Flow Doctor.</Text>
+const RootBlockers = ({ roots, hidden }) => (
+  <Stack space="space.100">
+    <Heading size="medium">Root blockers</Heading>
+    {roots.length ? (
+      <Table
+        head={['Blocker', 'Owner', 'In status', 'Blocks']}
+        rows={roots.map((r) => [
+          issueCell(r.key, r.summary),
+          { content: <Owner name={r.assignee} /> },
+          { content: <Age days={r.idleDays} estimated={r.estimated} /> },
+          { content: <Text>{r.blocks.join(', ')}</Text> },
+        ])}
+      />
+    ) : <Text>No unresolved blocker chains.</Text>}
+    {hidden.length > 0 && <Text>{plural(hidden.length, 'blocker')} hidden by your permissions: {hidden.join(', ')}.</Text>}
+  </Stack>
+);
+
+const StuckIssues = ({ data }) => (
+  <Stack space="space.100">
+    <Heading size="medium">{data.stuckTruncated ? `Stuck issues (${data.stuckReturned} of ${data.stuckCount})` : 'Stuck issues'}</Heading>
+    {data.stuck.length ? (
+      <Table
+        head={['Issue', 'Status', 'Days', 'Next step']}
+        rows={data.stuck.map((s) => [
+          issueCell(s.key, s.summary),
+          { content: <Lozenge>{s.status}</Lozenge> },
+          { content: <Age days={s.days} estimated={s.estimated} /> },
+          { content: <Text>{s.nudge}</Text> },
+        ])}
+      />
+    ) : <Text>Nothing has sat in one status that long.</Text>}
+  </Stack>
+);
+
+const Duplicates = ({ rows }) => rows.length > 0 && (
+  <Stack space="space.100">
+    <Heading size="medium">Possible duplicates{rows.length >= 5 ? ' (top 5)' : ''}</Heading>
+    <Table
+      head={['Issues', 'Summary', 'Word overlap']}
+      rows={rows.map((d) => [
+        { content: <Inline space="space.050"><Link href={browse(d.a)}>{d.a}</Link><Text>and</Text><Link href={browse(d.b)}>{d.b}</Link></Inline> },
+        { content: <Text>{d.summaryA}</Text> },
+        { content: <Text>{Math.round(d.score * 100)}%</Text> },
+      ])}
+    />
+  </Stack>
+);
+
+// ---- Flow tab ----
+
+const Stat = ({ label, value, hint }) => (
+  <Box xcss={tile}>
+    <Stack space="space.050">
+      <Text>{label}</Text>
+      <Heading size="large">{value}</Heading>
+      {hint && <Text>{hint}</Text>}
     </Stack>
+  </Box>
+);
+
+const Metrics = ({ f }) => (f.sample ? (
+  <Stack space="space.150">
+    <Inline space="space.150" shouldWrap>
+      <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
+      <Stat label="Flow efficiency" value={`${f.flowEfficiencyPct}%`} hint="time not spent waiting" />
+      <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart ? `${f.excludedUnknownStart} skipped, start unknown` : 'finished issues, 12 weeks'} />
+    </Inline>
+    <Table
+      head={['Status', 'Days', 'Share']}
+      rows={f.byStatus.map((s) => [
+        { content: <Inline space="space.100"><Text>{s.status}</Text>{s.waiting && <Lozenge appearance="moved">waiting</Lozenge>}</Inline> },
+        { content: <Text>{s.days}</Text> },
+        { content: <Text>{s.pct}%</Text> },
+      ])}
+    />
+  </Stack>
+) : <NoHistory />);
+
+const Aging = ({ f }) => (
+  <Stack space="space.100">
+    <Heading size="medium">{f.agingTruncated ? `Aging work in progress (${f.agingReturned} of ${f.agingTotal})` : 'Aging work in progress'}</Heading>
+    {f.aging.length ? (
+      <Table
+        head={['Issue', 'Alert', 'Age']}
+        rows={f.aging.map((a) => [
+          issueCell(a.key, a.summary),
+          { content: <Lozenge appearance={a.alert === 'overdue' ? 'removed' : 'inprogress'}>{a.alert}</Lozenge> },
+          { content: <Text>{a.note}</Text> },
+        ])}
+      />
+    ) : <Text>Nothing in progress is older than the historical median.</Text>}
+  </Stack>
+);
+
+const Forecast = ({ fc, weeksUsed }) => {
+  if (fc.error) return <Text>{fc.error}</Text>;
+  if (fc.remaining === 0) return <Text>Nothing is open, so there is nothing to forecast.</Text>;
+  const when = (d) => d ?? `after ${fc.horizonWeeks} weeks`;
+  return (
+    <Stack space="space.100">
+      <Heading size="medium">Forecast</Heading>
+      <Text>{plural(fc.remaining, 'open issue')} finished by these dates (UTC): {fc.trials.toLocaleString('en-US')} simulated runs over the last {weeksUsed} weeks of throughput. They assume similar throughput and no new scope. Plan on 85%.</Text>
+      <Table
+        head={['Confidence', 'Done by', 'Weeks']}
+        rows={[['50%', 'p50'], ['85%', 'p85'], ['95%', 'p95']].map(([label, p]) => [
+          { content: <Text>{label}</Text> }, { content: <Text>{when(fc.confidence?.[p])}</Text> }, { content: <Text>{fc.weeks?.[p] ?? '-'}</Text> },
+        ])}
+      />
+    </Stack>
+  );
+};
+
+// ---- Page ----
+
+const NoHistory = () => (
+  <SectionMessage appearance="discovery" title="No finished work with history yet">
+    <Text>Cycle time and forecasts come from status changelogs of resolved issues. They fill in as issues move through the workflow and get resolved. Set the threshold to 0 days to list everything open.</Text>
   </SectionMessage>
 );
 
-const day = (d, horizon) => d ?? `beyond ${horizon} weeks`;
-
 const App = () => {
-  const ctx = useProductContext();
-  const projectKey = ctx?.extension?.project?.key;
+  const projectKey = useProductContext()?.extension?.project?.key;
   const [days, setDays] = useState(7);
-  const [h, retryH] = useCall('health', { projectKey, days }, `${projectKey}-${days}`);
-  const [fl, retryF] = useCall('flow', { projectKey }, projectKey);
-  const [info] = useCall('info', { projectKey }, projectKey);
-  const empty = h.data && h.data.openCount === 0 && fl.data && fl.data.sample === 0;
-  const emptyish = (h.data && !h.data.stuck.length) || (fl.data && !fl.data.sample);
+  const [health, retryHealth] = useCall('health', { projectKey, days });
+  const [flow, retryFlow] = useCall('flow', { projectKey });
 
   return (
     <Stack space="space.200">
-      <Inline space="space.150" alignBlock="center">
-        <Heading size="large">Flow health</Heading>
-        {h.data && <><Lozenge appearance={tone(h.data.score)} isBold>{h.data.score}/100</Lozenge><Text>{h.data.openCount} open issues</Text></>}
+      <Inline space="space.150" alignBlock="center" spread="space-between">
+        <Inline space="space.150" alignBlock="center">
+          <Heading size="large">Flow health</Heading>
+          {health.data && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100</Lozenge>}
+          {health.data && <Text>{plural(health.data.openCount, 'open issue')}</Text>}
+        </Inline>
+        <Select
+          spacing="compact"
+          isSearchable={false}
+          value={{ label: `Stuck after ${days} days`, value: days }}
+          options={THRESHOLDS.map((d) => ({ label: `Stuck after ${d} days`, value: d }))}
+          onChange={(o) => setDays(o.value)}
+        />
       </Inline>
-      {(empty || emptyish) && <Onboarding appId={info.data?.appId} />}
-      <Select appearance="default" spacing="compact" value={{ label: `Stuck threshold: ${days}d`, value: days }} options={[0, 3, 7, 14].map((d) => ({ label: `Stuck threshold: ${d}d`, value: d }))} onChange={(o) => setDays(o.value)} />
-
-      <Section title="Health" state={h} retry={retryH}>{(data) => (
-        <Stack space="space.150">
-          <Partial search={data.partial} trace={data.traceTruncated} order="oldest-updated first" />
-          <Heading size="small">Stuck issues{data.stuckTruncated ? ` (showing ${data.stuckReturned} of ${data.stuckCount})` : ''}</Heading>
-          {data.stuck.length ? (
-            <DynamicTable
-              head={{ cells: ['Issue', 'Status', 'Days', 'Next step'].map((content) => ({ content })) }}
-              rows={data.stuck.map((s) => ({ key: s.key, cells: [{ content: <Link href={`/browse/${s.key}`}>{s.key}</Link> }, { content: s.status }, { content: s.estimated ? `~${s.days} (est.)` : String(s.days) }, { content: s.nudge }] }))}
-            />
-          ) : <Text>Nothing stuck at this threshold.</Text>}
-          <Heading size="small">Root blockers</Heading>
-          {data.rootBlockers.length ? data.rootBlockers.map((r) => (
-            <Text key={r.key}><Link href={`/browse/${r.key}`}><Strong>{r.key}</Strong></Link> blocks {r.blocks.join(', ')}</Text>
-          )) : <Text>No unresolved blocker chains.</Text>}
-          {data.restrictedBlockers?.length ? <Text>{data.restrictedBlockers.length} blocker(s) hidden by your permissions: {data.restrictedBlockers.join(', ')}</Text> : null}
-          <Heading size="small">Duplicate suspects</Heading>
-          {data.duplicates.length ? data.duplicates.map((d) => (
-            <Text key={d.a + d.b}>{d.a} ~ {d.b} ({Math.round(d.score * 100)}%): {d.summaryA}</Text>
-          )) : <Text>No likely duplicates.</Text>}
-        </Stack>
-      )}</Section>
-
-      <Section title="Flow metrics" state={fl} retry={retryF}>{(f) => (
-        <Stack space="space.150">
-          <Partial search={f.partial?.done || f.partial?.open} order="finished: newest first; open: oldest first" />
-          {f.sample ? (
-            <Text>Cycle time p50/p85/p95: {f.cycleDays.p50}/{f.cycleDays.p85}/{f.cycleDays.p95} days over {f.sample} finished issues. Flow efficiency {f.flowEfficiencyPct}%. Time piles up in: <Strong>{f.bottleneck ?? 'n/a'}</Strong>.</Text>
-          ) : <Text>No finished issues with a known work start in the last 12 weeks: cycle-time stats unavailable.</Text>}
-          <Heading size="small">Aging WIP{f.agingTruncated ? ` (showing ${f.agingReturned} of ${f.agingTotal})` : ''}</Heading>
-          {f.aging.length ? f.aging.map((a) => (
-            <Text key={a.key}><Lozenge appearance={a.alert === 'overdue' ? 'removed' : 'inprogress'}>{a.alert}</Lozenge> <Link href={`/browse/${a.key}`}>{a.key}</Link> {a.note}</Text>
-          )) : <Text>No in-progress issue is older than the historical median.</Text>}
-        </Stack>
-      )}</Section>
-
-      <Section title="Delivery forecast (Monte Carlo)" state={fl} retry={retryF}>{(f) => (
-        f.forecast.error ? <Text>{f.forecast.error}</Text> : (
-          <Stack space="space.100">
-            <Text>{f.forecast.remaining} open issues done by (UTC dates):</Text>
-            <Inline space="space.100">
-              <Lozenge appearance="success">50%: {day(f.forecast.confidence.p50, f.forecast.horizonWeeks)}</Lozenge>
-              <Lozenge appearance="inprogress">85%: {day(f.forecast.confidence.p85, f.forecast.horizonWeeks)}</Lozenge>
-              <Lozenge appearance="removed">95%: {day(f.forecast.confidence.p95, f.forecast.horizonWeeks)}</Lozenge>
-            </Inline>
-          </Stack>
-        )
-      )}</Section>
+      <Tabs id="flow-doctor-tabs">
+        <TabList><Tab>Health</Tab><Tab>Flow and forecast</Tab></TabList>
+        <TabPanel>
+          <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
+            <Stack space="space.250">
+              <Partial search={h.partial} trace={h.traceTruncated} />
+              {h.unknownAgeCount > 0 && <Text>{plural(h.unknownAgeCount, 'issue')} with no status history {h.unknownAgeCount === 1 ? 'is' : 'are'} left out of the stuck count.</Text>}
+              <UnblockToday items={h.today} />
+              <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
+              <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
+              <StuckIssues data={h} />
+              <Duplicates rows={h.duplicates} />
+            </Stack>
+          )}</Loaded>
+        </TabPanel>
+        <TabPanel>
+          <Loaded title="flow metrics" state={flow} retry={retryFlow}>{(f) => (
+            <Stack space="space.250">
+              <Partial search={f.partial.done || f.partial.open} />
+              <Metrics f={f} />
+              <Aging f={f} />
+              <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
+            </Stack>
+          )}</Loaded>
+        </TabPanel>
+      </Tabs>
     </Stack>
   );
 };
