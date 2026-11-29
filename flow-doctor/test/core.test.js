@@ -109,3 +109,20 @@ test('traceBlockers: 403/404 are restricted, shared cache, node budget, depth tr
   const chain = {}; for (let i = 1; i <= 8; i++) chain[`C-${i}`] = mk(`C-${i}`, 'c', { blockedBy: [`C-${i + 1}`] });
   assert.equal((await traceBlockers('C-1', async (k) => chain[k], { maxDepth: 3 })).truncated, true);
 });
+
+import { capList, healthReport as _hr } from '../src/core.js';
+test('capList reports total, returned and truncated', () => {
+  const r = capList([...Array(27).keys()], 25);
+  assert.deepEqual([r.total, r.returned, r.truncated, r.items.length], [27, 25, true, 25]);
+  const s = capList([1, 2], 25);
+  assert.deepEqual([s.total, s.returned, s.truncated], [2, 2, false]);
+});
+
+test('healthReport exposes full stuck count vs capped list', async () => {
+  const old = '2020-01-01T00:00:00.000Z';
+  const issues = Array.from({ length: 27 }, (_, i) => ({ key: `D-${i}`, fields: { summary: `unique thing ${i}x${i}y`, created: old, status: { name: 'To Do', statusCategory: { key: 'new' } } } }));
+  const h = await _hr(issues, async () => null, { minDays: 7 });
+  assert.equal(h.stuckCount, 27);
+  assert.equal(h.stuckReturned, 10);
+  assert.equal(h.stuckTruncated, true);
+});
