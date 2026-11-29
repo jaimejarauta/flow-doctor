@@ -27,7 +27,7 @@
 - Exact install-link steps/limits for judges (read https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app).
 - Whether the Jira search endpoint `/rest/api/3/search/jql` params (expand=changelog, fields) behave as coded: untested against a live site.
 - `forge lint` result (needs login/app id); UI Kit frontend (src/frontend/index.jsx) never rendered; component props (Select, DynamicTable, Lozenge) coded from memory vs @forge/react 12.6.0 - check with `forge tunnel`/deploy.
-- Seeded issues cannot be backdated: stuck threshold 0d needed for demo (panel has a selector).
+- REST-seeded issues cannot be backdated: stuck threshold 0d needed (panel has a selector). Jira CSV import CAN backdate Created/Resolved (Admin > System > External System Import > CSV, map to Issue Fields "Date created"/"Date resolved", Java SimpleDateFormat must match the file; a 2025 community post disputes this, so test one row on a sandbox first). Source: https://support.atlassian.com/jira/kb/how-to-retain-created-date-while-importing-issues/ . Imports do NOT create status-change history: changelog shows import time, so cycle time = Created -> Resolved for imported Done issues, and aging WIP uses Created for in-progress ones.
 - Submission count so far; Devpost registration may need account (owner).
 - Whether the local Node 26 matters (CLI warns; use nvm 24 for deploy).
 

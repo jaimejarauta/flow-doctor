@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stuckReport, traceBlockers, similarIssues, daysInStatus } from '../src/core.js';
+import { stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport } from '../src/core.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const mk = (key, summary, o = {}) => ({ key, fields: { summary, created: '2026-11-01T00:00:00Z', status: { name: o.status ?? 'In Progress', statusCategory: { key: o.done ? 'done' : 'indeterminate' } }, assignee: o.assignee, issuelinks: (o.blockedBy ?? []).map((k) => ({ type: { inward: 'is blocked by' }, inwardIssue: { key: k } })) }, changelog: o.changed ? { histories: [{ created: o.changed, items: [{ field: 'status' }] }] } : undefined });
@@ -30,7 +30,7 @@ test('similarIssues ranks overlap, excludes self', () => {
 });
 
 import { readFileSync } from 'node:fs';
-import { duplicateSuspects, healthReport } from '../src/core.js';
+import { duplicateSuspects } from '../src/core.js';
 
 // Build jira-shaped issues from the seed fixture so tests exercise the demo data.
 const fx = JSON.parse(readFileSync(new URL('../fixtures/demo-issues.json', import.meta.url)));
@@ -63,4 +63,49 @@ test('healthReport on seed data: roots, score bounds, cycle does not hang', asyn
 test('healthReport: no issues -> score 100', async () => {
   const h = await healthReport([], async () => { throw new Error('unused'); });
   assert.equal(h.score, 100);
+});
+
+// --- regression tests for the 2026-11-29 review findings ---
+import { paginate } from '../src/core.js';
+
+test('paginate follows nextPageToken and flags truncation at the page budget', async () => {
+  const pages = { undefined: { issues: [1, 2], nextPageToken: 'a' }, a: { issues: [3], nextPageToken: 'b' }, b: { issues: [4] } };
+  const all = await paginate(async (t) => pages[t], 5);
+  assert.deepEqual([all.issues, all.pages, all.truncated], [[1, 2, 3, 4], 3, false]);
+  const cut = await paginate(async (t) => pages[t], 2);
+  assert.deepEqual([cut.issues.length, cut.truncated], [3, true]);
+});
+
+test('health: completed blockers do not penalise; open blocker behind a done one stays a root', async () => {
+  const withDone = mk('A-1', 'fresh', { changed: '2026-11-30T00:00:00Z' });
+  withDone.fields.issuelinks = [{ type: { inward: 'is blocked by' }, inwardIssue: { key: 'A-9', fields: { status: { statusCategory: { key: 'done' } } } } }];
+  const h = await healthReport([withDone], async () => { throw new Error('no fetch needed'); }, { now });
+  assert.equal(h.score, 100);
+  assert.equal(h.blockedCount, 0);
+  // A -> B (open) -> C (done): B is the unresolved root
+  const db = { 'A-1': mk('A-1', 'a', { blockedBy: ['A-2'] }), 'A-2': mk('A-2', 'b', { blockedBy: ['A-3'] }), 'A-3': mk('A-3', 'c', { done: true }) };
+  const r = await traceBlockers('A-1', async (k) => db[k]);
+  assert.deepEqual(r.rootBlockers, ['A-2']);
+});
+
+test('traceBlockers: 403/404 are restricted, shared cache, node budget, depth truncation', async () => {
+  const err = (status) => Object.assign(new Error('x'), { status });
+  const db = { 'A-1': mk('A-1', 'a', { blockedBy: ['A-2', 'A-3'] }), 'A-2': mk('A-2', 'b', { blockedBy: ['A-3'] }), 'A-3': mk('A-3', 'c') };
+  let calls = 0;
+  const get = async (k) => { calls++; if (k === 'R-1') throw err(403); return db[k]; };
+  const cache = new Map();
+  const r = await traceBlockers('A-1', get, { cache });
+  assert.deepEqual(r.rootBlockers, ['A-3']);
+  assert.equal(calls, 3); // A-3 reached twice, fetched once, expanded once
+  assert.equal(JSON.stringify(r.tree).includes('seeAbove'), true);
+  await traceBlockers('A-2', get, { cache });
+  assert.equal(calls, 3); // shared cache
+  db['A-3'] = mk('A-3', 'c', { blockedBy: ['R-1'] });
+  const rr = await traceBlockers('A-3', get);
+  assert.deepEqual(rr.restricted, ['R-1']);
+  await assert.rejects(traceBlockers('A-3', async () => { throw err(500); }));
+  const cut = await traceBlockers('A-1', get, { budget: { nodes: 1, deadline: Date.now() + 1000 } });
+  assert.equal(cut.truncated, true);
+  const chain = {}; for (let i = 1; i <= 8; i++) chain[`C-${i}`] = mk(`C-${i}`, 'c', { blockedBy: [`C-${i + 1}`] });
+  assert.equal((await traceBlockers('C-1', async (k) => chain[k], { maxDepth: 3 })).truncated, true);
 });

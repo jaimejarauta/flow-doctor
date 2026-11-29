@@ -1,14 +1,23 @@
 // Flow analytics: cycle-time distribution, flow efficiency, aging WIP, Monte Carlo forecast.
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
-const WAIT = /blocked|wait|hold|backlog|to ?do|pending|review|queue|icebox/i; // ponytail: name heuristic; make configurable if sites use odd names
+const WAIT = /blocked|wait|hold|backlog|to ?do|pending|review|queue|icebox/i; // name heuristic, no per-site config yet
+const BACKLOG = /backlog|to ?do|open|icebox|new|selected|ready|triage/i; // statuses before work starts
 
-/** Status intervals [{status,from,to}] rebuilt from the changelog (to = resolution or now). */
+/** Completion time of a finished issue: Resolution date, else when it entered the Done status category. */
+export const completedAt = (i) => {
+  const t = Date.parse(i.fields.resolutiondate ?? i.fields.statuscategorychangedate);
+  return Number.isNaN(t) ? null : t;
+};
+
+/** Status intervals [{status,from,to}] from the changelog. Ends at completion (finished) or now; later transitions are ignored. */
 export function timeline(issue, now = Date.now()) {
+  const done = issue.fields.status?.statusCategory?.key === 'done';
+  const end = (done && completedAt(issue)) || now;
   const ch = (issue.changelog?.histories ?? [])
     .flatMap((h) => (h.items ?? []).filter((i) => i.field === 'status').map((i) => ({ at: Date.parse(h.created), from: i.fromString, to: i.toString })))
+    .filter((c) => c.at <= end)
     .sort((a, b) => a.at - b.at);
-  const end = issue.fields.resolutiondate ? Date.parse(issue.fields.resolutiondate) : now;
   let at = Date.parse(issue.fields.created);
   let cur = ch[0]?.from ?? issue.fields.status?.name;
   const out = [];
@@ -17,8 +26,16 @@ export function timeline(issue, now = Date.now()) {
   return out;
 }
 
-/** Work start = first transition out of the initial status (creation time if never moved). */
-const startOf = (tl) => (tl.length > 1 ? tl[0].to : tl[0].from);
+const historyComplete = (i) => !(i.changelog?.total > (i.changelog?.histories?.length ?? 0));
+
+/** Work start = entry into the first non-backlog status (creation if born in one). null = unknown (still in backlog, never worked, truncated history). */
+function startOf(issue, tl) {
+  if (!historyComplete(issue) || issue.fields.status?.statusCategory?.key === 'new') return null;
+  const s = tl.find((t) => !BACKLOG.test(t.status))?.from;
+  const end = tl[tl.length - 1].to;
+  const done = issue.fields.status?.statusCategory?.key === 'done';
+  return s == null || (done && s >= end) ? null : s;
+}
 
 export function percentile(sorted, p) {
   if (!sorted.length) return null;
@@ -30,8 +47,10 @@ export function percentile(sorted, p) {
 export function cycleStats(done, now = Date.now()) {
   const cycles = [], share = {};
   let active = 0, total = 0;
+  let excluded = 0;
   for (const i of done) {
-    const tl = timeline(i, now), s = startOf(tl);
+    const tl = timeline(i, now), s = startOf(i, tl);
+    if (s == null) { excluded++; continue; }
     const end = tl[tl.length - 1].to;
     cycles.push(+((end - s) / DAY).toFixed(2));
     for (const t of tl) {
@@ -48,10 +67,11 @@ export function cycleStats(done, now = Date.now()) {
     .sort((a, b) => b.days - a.days);
   return {
     sample: cycles.length,
+    excludedUnknownStart: excluded,
     cycleDays: { p50: percentile(cycles, 50), p70: percentile(cycles, 70), p85: percentile(cycles, 85), p95: percentile(cycles, 95) },
     flowEfficiencyPct: total ? Math.round((100 * active) / total) : null,
     byStatus,
-    bottleneck: byStatus.find((b) => !b.waiting)?.status ?? null,
+    bottleneck: byStatus[0]?.status ?? null, // waiting statuses (Blocked, In Review) can be the bottleneck
   };
 }
 
@@ -60,7 +80,8 @@ export function agingWip(open, stats, now = Date.now()) {
   const { p50, p85 } = stats.cycleDays;
   if (p50 == null) return [];
   return open
-    .map((i) => { const tl = timeline(i, now); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: +((now - startOf(tl)) / DAY).toFixed(1) }; })
+    .map((i) => { const s = startOf(i, timeline(i, now)); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s) / DAY).toFixed(1) }; })
+    .filter((r) => r.ageDays != null)
     .filter((r) => r.ageDays > p50)
     .map((r) => ({ ...r, alert: r.ageDays > p85 ? 'overdue' : 'watch', note: `${r.ageDays}d old vs p50 ${p50}d / p85 ${p85}d` }))
     .sort((a, b) => b.ageDays - a.ageDays);
@@ -70,7 +91,8 @@ export function agingWip(open, stats, now = Date.now()) {
 export function weeklyThroughput(done, weeks = 12, now = Date.now()) {
   const w = Array(weeks).fill(0);
   for (const i of done) {
-    const k = Math.floor((now - Date.parse(i.fields.resolutiondate)) / (7 * DAY));
+    const c = completedAt(i);
+    const k = c == null ? -1 : Math.floor((now - c) / (7 * DAY));
     if (k >= 0 && k < weeks) w[k]++;
   }
   return w;
@@ -78,24 +100,40 @@ export function weeklyThroughput(done, weeks = 12, now = Date.now()) {
 
 const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-/** Monte Carlo: bootstrap weekly throughput until `remaining` items are done. Dates at 50/85/95% confidence. */
+/** Monte Carlo: bootstrap weekly throughput until `remaining` items are done. Trials not finished within maxWeeks are "beyond horizon" (null date), never a fake date. */
 export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = Date.now(), maxWeeks = 104 } = {}) {
-  const date = (w) => new Date(now + w * 7 * DAY).toISOString().slice(0, 10);
-  if (remaining <= 0) return { remaining, trials: 0, weeks: { p50: 0, p85: 0, p95: 0 }, confidence: { p50: date(0), p85: date(0), p95: date(0) } };
-  if (!weekly.some((x) => x > 0)) return { remaining, trials: 0, error: 'No resolved issues in the history window: cannot forecast' };
+  const date = (w) => (w == null ? null : new Date(now + w * 7 * DAY).toISOString().slice(0, 10)); // UTC calendar date
+  if (remaining <= 0) return { remaining, trials: 0, dateBasis: 'UTC', weeks: { p50: 0, p85: 0, p95: 0 }, confidence: { p50: date(0), p85: date(0), p95: date(0) }, horizonWeeks: maxWeeks };
+  if (!weekly.some((x) => x > 0)) return { remaining, trials: 0, error: 'No completed issues in the history window: cannot forecast' };
   const rnd = mulberry32(seed), res = [];
   for (let t = 0; t < trials; t++) {
     let left = remaining, w = 0;
     while (left > 0 && w < maxWeeks) { left -= weekly[Math.floor(rnd() * weekly.length)]; w++; }
-    res.push(w);
+    res.push(left > 0 ? Infinity : w);
   }
   res.sort((a, b) => a - b);
-  const weeks = { p50: percentile(res, 50), p85: percentile(res, 85), p95: percentile(res, 95) };
-  return { remaining, trials, weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, capped: weeks.p95 >= maxWeeks };
+  const pw = (p) => { const v = percentile(res, p); return Number.isFinite(v) ? v : null; };
+  const weeks = { p50: pw(50), p85: pw(85), p95: pw(95) };
+  const unfinished = res.filter((x) => x === Infinity).length;
+  return { remaining, trials, dateBasis: 'UTC', weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, horizonWeeks: maxWeeks, beyondHorizonPct: Math.round((100 * unfinished) / trials), capped: weeks.p95 == null };
 }
 
-/** Everything in one call: stats + aging alerts + forecast of the open backlog. */
-export function flowReport(done, open, { now = Date.now(), remaining = open.length } = {}) {
+/** History window in weeks: 12, or only the span actually fetched when the fetch was cut off (newest-first). */
+export function throughputWeeks(done, truncated, now = Date.now()) {
+  const cs = done.map(completedAt).filter((c) => c != null);
+  return truncated && cs.length ? Math.max(1, Math.min(12, Math.floor((now - Math.min(...cs)) / (7 * DAY)))) : 12;
+}
+
+/**
+ * Everything in one call: stats + aging alerts + forecast of the open backlog.
+ * doneTruncated: history fetch hit the page budget, so only the newest weeks are trusted;
+ * openTruncated: backlog size is a lower bound, so the default forecast is withheld.
+ */
+export function flowReport(done, open, { now = Date.now(), remaining = open.length, doneTruncated = false, openTruncated = false } = {}) {
   const stats = cycleStats(done, now);
-  return { ...stats, aging: agingWip(open, stats, now).slice(0, 10), forecast: forecast(weeklyThroughput(done, 12, now), remaining, { now }) };
+  const weeks = throughputWeeks(done, doneTruncated, now);
+  const fc = openTruncated && remaining === open.length
+    ? { remaining, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
+    : forecast(weeklyThroughput(done, weeks, now), remaining, { now });
+  return { ...stats, aging: agingWip(open, stats, now).slice(0, 10), forecast: fc, partial: { done: doneTruncated, open: openTruncated, throughputWeeksUsed: weeks } };
 }
