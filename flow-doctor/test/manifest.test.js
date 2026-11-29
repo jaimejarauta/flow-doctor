@@ -18,3 +18,13 @@ test('each mcp tool maps to action -> function -> exported handler', () => {
     assert.match(idx, new RegExp(`export \\{[^}]*\\b${fn[1]}\\b|export const ${fn[1]}\\b`), `export ${fn[1]}`);
   }
 });
+
+// skill.md must only reference tools that exist, and cover all of them.
+test('every tool referenced in skill.md exists in manifest.yml (and vice versa)', () => {
+  const skill = readFileSync(new URL('../skill.md', import.meta.url), 'utf8');
+  const used = new Set([...skill.matchAll(/`([a-z]+(?:-[a-z]+)+)\(/g)].map((x) => x[1]));
+  assert.ok(used.size > 0);
+  for (const u of used) assert.ok(tools.includes(u), `skill.md references unknown tool ${u}`);
+  for (const t of tools) assert.ok(used.has(t), `skill.md never mentions ${t}`);
+  for (const t of tools) assert.match(m, new RegExp(`- key: ${t}\\n(?:.*\\n)*?\\s+description: >\\n\\s+Use `), `description of ${t} should start with "Use"`);
+});
