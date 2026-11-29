@@ -1,6 +1,9 @@
 // Pure logic: no Forge imports, so it is unit-testable offline.
 const DAY = 86400000;
 
+/** False when Jira returned fewer changelog entries than exist (so the latest status change may be missing). */
+export const historyComplete = (i) => !(i.changelog?.total > (i.changelog?.histories?.length ?? 0));
+
 /** Days the issue has been in its current status (from changelog, else created). */
 export function daysInStatus(issue, now = Date.now()) {
   const hist = (issue.changelog?.histories ?? [])
@@ -18,6 +21,7 @@ export function stuckReport(issues, minDays = 7, now = Date.now()) {
       status: i.fields.status?.name,
       assignee: i.fields.assignee?.displayName ?? 'UNASSIGNED',
       days: daysInStatus(i, now),
+      ...(historyComplete(i) ? {} : { estimated: true }), // changelog incomplete: age may be overstated
     }))
     .filter((r) => r.days >= minDays)
     .sort((a, b) => b.days - a.days)
@@ -26,6 +30,7 @@ export function stuckReport(issues, minDays = 7, now = Date.now()) {
       nudge: r.assignee === 'UNASSIGNED'
         ? 'No owner: assign or close'
         : `Ask ${r.assignee} for an update or split/close it`,
+      ...(r.estimated ? { note: 'Age is an estimate: status history was incomplete' } : {}),
     }));
 }
 

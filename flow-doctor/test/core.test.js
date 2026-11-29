@@ -126,3 +126,11 @@ test('healthReport exposes full stuck count vs capped list', async () => {
   assert.equal(h.stuckReturned, 10);
   assert.equal(h.stuckTruncated, true);
 });
+
+test('stuck rows are flagged estimated when the changelog is incomplete', () => {
+  const mkI = (total) => ({ key: 'X-1', fields: { summary: 's', created: '2020-01-01T00:00:00.000Z', status: { name: 'To Do' } }, changelog: { total, histories: [] } });
+  assert.equal(stuckReport([mkI(0)], 7)[0].estimated, undefined);
+  const [r] = stuckReport([mkI(150)], 7);
+  assert.equal(r.estimated, true);
+  assert.match(r.note, /estimate/);
+});
