@@ -72,7 +72,7 @@ const App = () => {
           {data.stuck.length ? (
             <DynamicTable
               head={{ cells: ['Issue', 'Status', 'Days', 'Next step'].map((content) => ({ content })) }}
-              rows={data.stuck.map((s) => ({ key: s.key, cells: [{ content: <Link href={`/browse/${s.key}`}>{s.key}</Link> }, { content: s.status }, { content: String(s.days) }, { content: s.nudge }] }))}
+              rows={data.stuck.map((s) => ({ key: s.key, cells: [{ content: <Link href={`/browse/${s.key}`}>{s.key}</Link> }, { content: s.status }, { content: s.estimated ? `~${s.days} (est.)` : String(s.days) }, { content: s.nudge }] }))}
             />
           ) : <Text>Nothing stuck at this threshold.</Text>}
           <Heading size="small">Root blockers</Heading>

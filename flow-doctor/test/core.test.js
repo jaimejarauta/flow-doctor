@@ -134,3 +134,14 @@ test('stuck rows are flagged estimated when the changelog is incomplete', () => 
   assert.equal(r.estimated, true);
   assert.match(r.note, /estimate/);
 });
+
+test('missing changelog is unknown (estimated), known-empty changelog is not', () => {
+  const absent = mk('H-1', 'no history'); // changelog undefined: not fetched / not returned
+  const empty = { ...mk('H-2', 'empty'), changelog: { total: 0, histories: [] } };
+  const [a] = stuckReport([absent], 7, now);
+  assert.equal(a.days, 30);
+  assert.equal(a.estimated, true);
+  assert.match(a.note, /estimate/);
+  const [e] = stuckReport([empty], 7, now);
+  assert.equal(e.estimated, undefined);
+});

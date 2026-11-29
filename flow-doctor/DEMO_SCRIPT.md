@@ -12,4 +12,4 @@ REST seeding (`scripts/seed-demo.mjs`) creates issues "now": no history. For a b
 5. Fallback if backdating fails: show the Flow health empty-state card, use threshold 0 days, and say plainly that a fresh site has no history.
 
 ## 1. Shot list
-See ../docs/VIDEO_SCRIPT.md (about 2:50). Daily progress on DEMO: `node flow-doctor/scripts/age-demo.mjs`.
+See ../docs/VIDEO_SCRIPT.md (about 2:35). Daily progress on DEMO: `node flow-doctor/scripts/age-demo.mjs`.
