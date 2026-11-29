@@ -141,7 +141,7 @@ app:
     architecture: arm64
   rovo:
     tag: flowdoc
-    description: Find stuck Jira issues, trace blocker chains and spot duplicate tickets
+    description: Find stuck Jira issues, trace blocker chains, spot duplicates, measure cycle time and flow efficiency, and forecast delivery dates with Monte Carlo
     keywords:
       - flow
       - blockers

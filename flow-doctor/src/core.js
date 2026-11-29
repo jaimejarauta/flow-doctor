@@ -29,31 +29,45 @@ export function stuckReport(issues, minDays = 7, now = Date.now()) {
     }));
 }
 
-const blockedBy = (issue) =>
-  (issue.fields.issuelinks ?? [])
-    .filter((l) => l.type?.inward === 'is blocked by' && l.inwardIssue)
-    .map((l) => l.inwardIssue.key);
+const links = (issue) => (issue.fields.issuelinks ?? []).filter((l) => l.type?.inward === 'is blocked by' && l.inwardIssue);
+const blockedBy = (issue) => links(issue).map((l) => l.inwardIssue.key);
+// Links that still block: the linked issue's own status category is embedded in the link when Jira returns it.
+const openBlockers = (issue) => links(issue).filter((l) => l.inwardIssue.fields?.status?.statusCategory?.key !== 'done').map((l) => l.inwardIssue.key);
 
 const isDone = (issue) => issue.fields.status?.statusCategory?.key === 'done';
+const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
 
-/** Walk "is blocked by" links; getIssue(key) -> issue. Cycle-safe, depth-limited. */
-export async function traceBlockers(rootKey, getIssue, maxDepth = 5) {
-  const seen = new Map();
-  const roots = [];
-  let cycle = false;
+/**
+ * Walk "is blocked by" links; getIssue(key) -> issue. Cycle-safe, depth/node/time-limited.
+ * opts.cache (Map) and opts.budget ({nodes, deadline}) can be shared across calls.
+ * 403/404 (no permission / not visible) => node {restricted:true}; repeated nodes are emitted once.
+ */
+export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 } } = {}) {
+  const roots = [], restricted = new Set(), expanded = new Set();
+  let cycle = false, truncated = false;
+  async function fetch(key) {
+    if (cache.has(key)) return cache.get(key);
+    try { const i = await getIssue(key); cache.set(key, i); return i; }
+    catch (e) { if (!restrictedErr(e)) throw e; cache.set(key, null); return null; }
+  }
   async function visit(key, depth, path) {
     if (path.includes(key)) { cycle = true; return { key, cycle: true }; }
-    const issue = seen.get(key) ?? (await getIssue(key));
-    seen.set(key, issue);
+    if (expanded.has(key)) return { key, seeAbove: true };
+    if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
+    budget.nodes--;
+    const issue = await fetch(key);
+    if (!issue) { restricted.add(key); return { key, restricted: true }; }
+    expanded.add(key);
     const node = { key, summary: issue.fields.summary, status: issue.fields.status?.name, done: isDone(issue), blockedBy: [] };
-    const next = isDone(issue) ? [] : blockedBy(issue);
-    if (!next.length && !isDone(issue) && depth > 0) roots.push(key);
-    if (depth >= maxDepth) return node;
+    if (node.done) return node;
+    const next = depth >= maxDepth ? [] : openBlockers(issue);
+    if (depth >= maxDepth && openBlockers(issue).length) { truncated = true; node.truncated = true; }
     for (const k of next) node.blockedBy.push(await visit(k, depth + 1, [...path, key]));
+    if (!node.truncated && node.blockedBy.every((c) => c.done) && depth > 0) roots.push(key);
     return node;
   }
   const tree = await visit(rootKey, 0, []);
-  return { tree, rootBlockers: [...new Set(roots)], cycle };
+  return { tree, rootBlockers: [...new Set(roots)], restricted: [...restricted], cycle, truncated };
 }
 
 const STOP = new Set('the a an and or of to in on for with is are be this that it as at by from not no when after'.split(' '));
@@ -86,20 +100,38 @@ export function duplicateSuspects(issues, limit = 5, minScore = 0.5) {
 }
 
 /** Project health summary: stuck list, blocked-issue roots, duplicate suspects, 0-100 score. */
-export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now() } = {}) {
+export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10 } = {}) {
   const open = issues.filter((i) => !isDone(i));
   const stuck = stuckReport(open, minDays, now);
-  const blocked = open.filter((i) => blockedBy(i).length).slice(0, 10);
-  const rootMap = {};
-  for (const b of blocked) {
-    const { rootBlockers } = await traceBlockers(b.key, getIssue);
-    for (const r of rootBlockers) (rootMap[r] ??= []).push(b.key);
+  const blockedAll = open.filter((i) => openBlockers(i).length);
+  const cache = new Map(open.map((i) => [i.key, i])); // shared: search results double as the issue cache
+  const budget = { nodes: 60, deadline: Date.now() + 15000 };
+  const rootMap = {}, restricted = new Set();
+  let truncated = false;
+  for (const b of blockedAll.slice(0, traceLimit)) {
+    const r = await traceBlockers(b.key, getIssue, { cache, budget });
+    truncated ||= r.truncated;
+    r.restricted.forEach((k) => restricted.add(k));
+    for (const k of r.rootBlockers) (rootMap[k] ??= []).push(b.key);
   }
   const rootBlockers = Object.entries(rootMap)
     .map(([key, blocks]) => ({ key, blocks }))
     .sort((a, b) => b.blocks.length - a.blocks.length);
-  const duplicates = duplicateSuspects(open);
+  const dupAll = duplicateSuspects(open, Infinity);
   const pct = (n) => (open.length ? n / open.length : 0);
-  const score = Math.round(100 * (1 - Math.min(1, 0.5 * pct(stuck.length) + 0.3 * pct(blocked.length) + 0.2 * pct(duplicates.length * 2))));
-  return { openCount: open.length, score, stuck: stuck.slice(0, 10), rootBlockers, duplicates };
+  const score = Math.round(100 * (1 - Math.min(1, 0.5 * pct(stuck.length) + 0.3 * pct(blockedAll.length) + 0.2 * pct(dupAll.length * 2))));
+  return { openCount: open.length, score, blockedCount: blockedAll.length, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, traceTruncated: truncated || blockedAll.length > traceLimit };
+}
+
+/** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */
+export async function paginate(fetchPage, maxPages = 5) {
+  const issues = [];
+  let token, pages = 0;
+  do {
+    const r = await fetchPage(token);
+    issues.push(...(r.issues ?? []));
+    token = r.nextPageToken;
+    pages++;
+  } while (token && pages < maxPages);
+  return { issues, pages, truncated: Boolean(token) };
 }

@@ -7,7 +7,7 @@ const d = (n) => new Date(now - n * 86400000).toISOString(); // n days ago
 // steps: [[daysAgo, from, to], ...] ; resolved = daysAgo of resolution
 const mk = (key, created, steps, resolved, status = 'Done') => ({
   key,
-  fields: { summary: key, created: d(created), resolutiondate: resolved == null ? undefined : d(resolved), status: { name: status } },
+  fields: { summary: key, created: d(created), resolutiondate: resolved == null ? undefined : d(resolved), status: { name: status, statusCategory: { key: status === 'Done' ? 'done' : status === 'To Do' ? 'new' : 'indeterminate' } } },
   changelog: { histories: steps.map(([ago, f, t]) => ({ created: d(ago), items: [{ field: 'status', fromString: f, toString: t }] })) },
 });
 // 10d cycle: To Do -> In Progress (day -20) -> In Review (-14) -> Done (-10). Start -20, active 6d, review (wait) 4d => FE 60%.
@@ -49,6 +49,7 @@ test('forecast is deterministic, monotonic and handles edge cases', () => {
   assert.equal(forecast([0, 0], 5, { now }).error.length > 0, true);
   assert.equal(forecast(w, 0, { now }).weeks.p95, 0);
   assert.equal(forecast([1], 500, { now, trials: 10 }).capped, true);
+  assert.equal(forecast(w, 5, { now }).capped, false);
 });
 
 test('flowReport combines stats, aging and forecast', () => {
@@ -58,4 +59,49 @@ test('flowReport combines stats, aging and forecast', () => {
   assert.equal(r.aging[0].key, 'O-1');
   assert.equal(r.forecast.remaining, 1);
   assert.ok(r.forecast.confidence.p85 >= '2026-12-01');
+});
+
+// --- regression tests for the 2026-11-29 review findings ---
+test('unfinished Monte Carlo trials are "beyond horizon", not fake dates', () => {
+  const f = forecast([1], 500, { now, trials: 50 }); // 1 item/week, 500 items, 104-week horizon
+  assert.deepEqual(f.weeks, { p50: null, p85: null, p95: null });
+  assert.deepEqual(f.confidence, { p50: null, p85: null, p95: null });
+  assert.equal(f.beyondHorizonPct, 100);
+});
+
+test('transitions after completion (Done -> Closed) do not extend the cycle', () => {
+  const i = mk('P-1', 30, [[20, 'To Do', 'In Progress'], [10, 'In Progress', 'Done'], [1, 'Done', 'Closed']], 10, 'Closed');
+  i.fields.status.statusCategory.key = 'done';
+  const s = cycleStats([i], now);
+  assert.equal(s.cycleDays.p50, 10);
+  assert.equal(s.flowEfficiencyPct, 100);
+});
+
+test('Done without Resolution uses statuscategorychangedate; throughput counts it', () => {
+  const i = mk('P-2', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], null);
+  i.fields.statuscategorychangedate = d(3);
+  assert.equal(cycleStats([i], now).cycleDays.p50, 17);
+  assert.deepEqual(weeklyThroughput([i], 2, now), [1, 0]);
+});
+
+test('backlog issues are not aging WIP; direct To Do -> Done has unknown start', () => {
+  const stats = { cycleDays: { p50: 5, p85: 12 } };
+  assert.deepEqual(agingWip([mk('B-1', 90, [], null, 'To Do')], stats, now), []);
+  assert.deepEqual(agingWip([mk('B-2', 90, [], null, 'In Progress')], stats, now).map((x) => x.alert), ['overdue']); // born in progress
+  const direct = mk('B-3', 30, [[5, 'To Do', 'Done']], 5);
+  const s = cycleStats([direct], now);
+  assert.equal(s.sample, 0);
+  assert.equal(s.excludedUnknownStart, 1);
+});
+
+test('bottleneck may be a waiting status (Blocked / In Review)', () => {
+  const i = mk('W-1', 30, [[20, 'To Do', 'In Progress'], [18, 'In Progress', 'Blocked'], [5, 'Blocked', 'Done']], 5);
+  assert.equal(cycleStats([i], now).bottleneck, 'Blocked');
+});
+
+test('flowReport: truncated open backlog withholds the default forecast; truncated history shrinks the window', () => {
+  const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
+  const open = [mk('O-1', 5, [], null, 'To Do')];
+  assert.match(flowReport(done, open, { now, openTruncated: true }).forecast.error, /remaining/);
+  assert.equal(flowReport(done, open, { now, doneTruncated: true }).partial.throughputWeeksUsed, 1);
 });
