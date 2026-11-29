@@ -23,7 +23,10 @@ modules:
       function: stuck
       actionVerb: GET
       description: >
-        Use for stand-up triage when the question is what is idle. Lists open issues in a project idle in their current status for at least N days (default 7), oldest first, each with assignee and a nudge (assign, ask or split); flags partial when the search was capped. For why an issue is blocked use trace-blockers; for an overall summary use project-health.
+        Use for stand-up triage: lists open issues idle in their status for at
+        least N days (default 7), oldest first, with assignee and a nudge. For
+        why an issue is blocked use trace-blockers; for a summary use project-
+        health.
       inputs:
         projectKey:
           title: Project key
@@ -40,7 +43,9 @@ modules:
       function: blockers
       actionVerb: GET
       description: >
-        Use when asked why one issue is late or blocked. Follows is-blocked-by links recursively from an issue key and returns the dependency tree, the root blockers that are not Done, a cycle flag for dependency loops, and truncated or restricted markers when the chain is incomplete. Needs an issue key, not a project key.
+        Use when asked why one issue is late or blocked: follows is-blocked-by
+        links from an issue key and returns the dependency tree, root blockers
+        not Done, and cycle, truncated or restricted flags. Needs an issue key.
       inputs:
         issueKey:
           title: Issue key
@@ -52,7 +57,9 @@ modules:
       function: similar
       actionVerb: GET
       description: >
-        Use at triage to check whether an issue is a duplicate. Compares one issue's summary with issues created in the same project in the last 90 days and returns matches scored 0-1 (token overlap, suggest linking at 0.5 or higher). Needs an issue key; flags partial when capped.
+        Use before filing or to clean up duplicates: finds open or recent issues
+        (90 days) in the same project whose summary and description resemble the
+        given issue key, ranked by similarity score.
       inputs:
         issueKey:
           title: Issue key
@@ -64,7 +71,9 @@ modules:
       function: health
       actionVerb: GET
       description: >
-        Use first for a broad question like how healthy is this project. One call returns a 0-100 flow score, stuck issues, root blockers ranked by how many issues they block, and duplicate suspects. For timing and delivery questions use flow-metrics or forecast-delivery instead.
+        Use for an overall project check: a 0-100 flow score with stuck issues,
+        root blockers ranked by how much work they block, and duplicate
+        suspects. For delivery dates use forecast-delivery.
       inputs:
         projectKey:
           title: Project key
@@ -81,7 +90,9 @@ modules:
       function: flow
       actionVerb: GET
       description: >
-        Use for where does time go or are we slower than usual. Rebuilds status timelines from resolved issues' changelogs: cycle-time percentiles (p50/p70/p85/p95), flow efficiency (active vs waiting time), the status where time piles up, and aging WIP (open issues older than historical p50 = watch, p85 = overdue). Not a date forecast; use forecast-delivery for that.
+        Use for how fast work moves: cycle-time percentiles (p50-p95), flow
+        efficiency, time per status with the bottleneck, and aging work-in-
+        progress alerts, from issue changelogs over a recent window.
       inputs:
         projectKey:
           title: Project key
@@ -93,7 +104,9 @@ modules:
       function: forecastDelivery
       actionVerb: GET
       description: >
-        Use for when will it be done or will we hit a date. Monte Carlo (10,000 seeded simulations over the last 12 weeks of throughput): dates by which the remaining issues finish at 50, 85 and 95 percent confidence. Commit to p85. Returns error when there is no history or the backlog is too large to count (pass remaining), and null dates for runs that do not finish within 104 weeks.
+        Use when asked when work will be done: Monte Carlo forecast from weekly
+        throughput giving 50/85/95% completion dates for N remaining issues
+        (default: open backlog), with beyond-horizon and partial flags.
       inputs:
         projectKey:
           title: Project key
@@ -133,9 +146,9 @@ app:
     architecture: arm64
   rovo:
     tag: flowdoc
-    description: Find stuck Jira issues, trace blocker chains, spot duplicates, measure cycle time and flow efficiency, and forecast delivery dates with Monte Carlo
+    description: Jira flow diagnosis - stuck issues, blockers, duplicates, cycle time, forecasts
     keywords:
       - flow
       - blockers
       - triage
-  # id: ari:cloud:ecosystem::app/<uuid>   <- added by forge create/register
+  id: ari:cloud:ecosystem::app/960de0e0-becc-43c4-801a-72033cda534f
