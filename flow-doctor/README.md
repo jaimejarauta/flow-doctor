@@ -38,3 +38,10 @@ The Jira project page **Flow health** (UI Kit) renders health (stuck, root block
 
 ## Dev
 `npm install && npm test` (tests incl. the emitted search URL, pagination, blocker traversal, changelog fixtures for cycle time, flow efficiency, aging, deterministic forecast, and manifest-to-handler consistency); `node scripts/validate-manifest.mjs`; `node scripts/seed-demo.mjs --dry-run`; deploy steps in ../HANDOFF.md.
+
+## Try these prompts (judges)
+1. "Give me a health check of <PROJECT> and tell me what to unblock first." (project-health: ranked root blockers)
+2. "Why is <KEY> not shipping?" (trace-blockers: chain, root blocker, cycle/restricted flags)
+3. "List everything stuck, threshold 0 days." (find-stuck-issues; says total vs returned)
+4. "How fast does <PROJECT> move and when will the open work be done?" (flow-metrics, forecast-delivery; needs resolved issues with history, otherwise it says so)
+Issues whose status history is missing are flagged as estimated, never counted as real days stuck.
