@@ -1,6 +1,6 @@
 # Video script
 
-## Built draft: docs/video/flow-doctor-demo-v2.mp4
+## Final video: docs/video/flow-doctor-demo-v2.mp4 (approved 2026-12-03)
 A 1:48 animated draft for a judge who sees it once: who has the problem, the product in one line, one example chain, the "unblock today" answer, the real Flow health page, the health score, how the app is built, the AI assistant, and the same line again at the end. Terms: issue, blocked, root blocker, and MCP once. Voice is generated locally, no music. v1 (1:27, placeholder instead of the real page) is kept next to it.
 
 Rebuild from the repo root (each tool's docstring has the details):
