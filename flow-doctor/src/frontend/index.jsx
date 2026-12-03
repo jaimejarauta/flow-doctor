@@ -223,7 +223,6 @@ const App = () => {
     <Stack space="space.200">
       <Inline space="space.150" alignBlock="center" spread="space-between">
         <Inline space="space.150" alignBlock="center">
-          <Heading size="large">Flow health</Heading>
           {health.data && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100</Lozenge>}
           {health.data && <Text>{plural(health.data.openCount, 'open issue')}</Text>}
         </Inline>

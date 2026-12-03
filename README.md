@@ -30,7 +30,7 @@ The same call returns root blockers ranked by issues freed, stuck issues, duplic
 ## Quickstart
 
 1. Install the app on a Jira site (install link in the Devpost entry).
-2. Open a project and choose **Flow health** in the project tabs.
+2. Open a project and choose **Flow health** in the project tabs (in new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
 3. For agents (the panel needs none of this): an admin enables the tools under Atlassian Administration, Apps, Connected apps, Flow Doctor (`rovo:mcp` is in preview). Then:
 
 ```
