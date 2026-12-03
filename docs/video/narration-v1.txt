@@ -1,0 +1,13 @@
+A software team is running late. One task is stuck, waiting on work that nobody is watching. Teams track tasks in Jira, as tickets called issues. An issue that waits for another one is blocked. Flow Doctor finds the one issue to fix today, so the rest can move.
+
+Here is an example. The billing migration is late. Jira says it is blocked. It waits for new servers. And the servers wait for a security review. The real cause sits at the end of the chain, where nobody is looking.
+
+Flow Doctor follows the chain to the end. That last issue is the root blocker. Finish the security review, and two issues can move again. So you get one clear line: what to unblock today, and who to ask.
+
+You see it inside Jira, on a page called Flow health. It lists what to unblock today, with a health score for the project.
+
+The score starts at one hundred. Blocked, stuck and duplicate issues lower it. Our test project scores eighty. It lost twenty points to blocked work.
+
+Your AI assistant can ask it too. This is a real answer: the score, and one action for today.
+
+Flow Doctor only reads your data. It never changes an issue. Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.

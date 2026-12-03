@@ -8,3 +8,5 @@ STRATEGY.md
 VERIFIED_FACTS.md
 reviews/
 INSTALL_LINK.md
+build/
+__pycache__/
