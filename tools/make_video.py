@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Build docs/video/flow-doctor-demo-<ver>.mp4 (+ .srt, narration-<ver>.txt), ver = v1 by default: animated diagrams drawn
+"""Build docs/video/flow-doctor-demo-<ver>.mp4 (+ .srt, narration-<ver>.txt), ver = v2 by default: animated diagrams drawn
 in tools/video_<ver>.html, narrated by the script in tools/narration_<ver>.py.
 
 From the repo root:
- 1. voice (Kokoro-82M, local): see tools/tts_kokoro.py                     -> one wav per sentence in build/cache/tts
- 2. Jira capture (optional, needs the one-time login): tools/login_profile.py, then tools/record_jira.py
-                                                                           -> build/jira/health.png
- 3. uv run --with playwright python tools/make_video.py [v1] [--stills]    (--stills: one PNG per beat in build/<ver>/stills)
-Without step 2 the Jira scene shows a frame marked PLACEHOLDER. The build is incremental: sentences and rendered scenes
-are cached under build/cache by a hash of their inputs, and the scenes are joined without re-encoding.
+ 1. voice (Kokoro-82M, local): see tools/tts_kokoro.py, argument <ver>     -> one wav per sentence in build/cache/tts
+ 2. uv run --with playwright python tools/make_video.py [v2] [--stills]    (--stills: one PNG per beat in build/<ver>/stills)
+The build is incremental: sentences and rendered scenes are cached under build/cache by a hash of their inputs, and the
+scenes are joined without re-encoding.
+
+The Jira page in v2 is docs/video/assets/flow-health-ft.png: a screenshot of the live page on the test site, cropped to
+2140 px wide, with the band that held a second "Flow health" heading cut out (the app has since dropped that heading).
+The callouts in tools/video_v2.html are placed by hand on that picture. v1 instead shows build/jira/health.png from
+tools/record_jira.py, or a frame marked PLACEHOLDER when that file is missing.
 
 What is on screen and where it comes from:
  - the chain and "unblock today" card: the seed project (flow-doctor/fixtures/demo-issues.json) run through the app's own
    healthReport and traceBlockers at build time. The fixture has no owner names, so the name on the card is made up.
  - the score and the assistant's answer: the answer our assistant gave on the test site, quoted in ANSWER below. The build
    replays that project (3 open issues, 2 blocked by the third, which has no owner) through healthReport and fails if
-   the score, the points lost or the action differ from the quote.
+   the score, the points lost or the action differ from the quote. The screenshot shows the same project.
+ - the "built on" scene: flow-doctor/manifest.yml. The build fails if the app gains a scope beyond read:jira-work,
+   storage, a remote or external egress, or loses the project page or the MCP module.
 No logos, no third-party media, voice only. Frames are HTML rendered by Chromium with CSS animations seeked to the frame
 time, so the result is deterministic.
 """
@@ -23,7 +28,7 @@ import hashlib, importlib, json, os, re, shutil, struct, subprocess, sys, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent; os.chdir(ROOT); sys.path.insert(0, str(ROOT / "tools"))
-VER = next((a for a in sys.argv[1:] if not a.startswith("-")), "v1"); N = importlib.import_module(f"narration_{VER}"); NARR = N.NARR
+VER = next((a for a in sys.argv[1:] if not a.startswith("-")), "v2"); N = importlib.import_module(f"narration_{VER}"); NARR = N.NARR
 
 B = ROOT / "build" / VER; CACHE = ROOT / "build" / "cache"; OUT = ROOT / "docs" / "video"; SHOT = ROOT / "build" / "jira" / "health.png"
 PAGE = ROOT / "tools" / f"video_{VER}.html"; FFMPEG = shutil.which("ffmpeg")
@@ -73,11 +78,15 @@ def collect():
     assert all(part.strip() in ANSWER for part in bubble.split("…")), bubble  # the answer on screen is the quote, only cut
     said = set(re.findall(r"\d+", " ".join(cap for beats in NARR.values() for _, cap in beats)))
     assert said <= {"100", str(ft["score"]), str(lost["blocked"]), str(len(top["unblocks"]))}, said
+    manifest = (ROOT / "flow-doctor" / "manifest.yml").read_text()
+    assert re.search(r"scopes:\n\s+- read:jira-work\n(?!\s+- )", manifest) and "jira:projectPage" in manifest and "rovo:mcp" in manifest, "manifest"
+    assert not re.search(r"\b(external|remotes?|storage|sql|kvs)\b", manifest), "the app is no longer read-only, storage-free and egress-free"
+    assets = {a: hashlib.sha1((PAGE.parent / a).read_bytes()).hexdigest() for a in re.findall(r'<img src="([^"]+)"', page)}
     shot = None
     if SHOT.exists():
         w, h = struct.unpack(">II", SHOT.read_bytes()[16:24]); shot = {"src": SHOT.as_uri(), "w": w, "h": h, "sha": hashlib.sha1(SHOT.read_bytes()).hexdigest()}
     return {"chain": [{"key": k, "label": LABELS[k][0]} for k in walk], "top": {"owner": top["assignee"], "frees": len(top["unblocks"])},
-            "ft": {"score": ft["score"], "lost": lost["blocked"], "prompt": PROMPT}, "shot": shot}
+            "ft": {"score": ft["score"], "lost": lost["blocked"], "prompt": PROMPT}, "shot": shot, "assets": assets}
 
 
 def timeline():
@@ -138,7 +147,7 @@ def render(D, tl, stills):
 def main():
     stills = "--stills" in sys.argv; B.mkdir(parents=True, exist_ok=True); OUT.mkdir(parents=True, exist_ok=True); D = collect(); tl, total = timeline()
     words = sum(len(s.split()) for beats in NARR.values() for s, _ in beats)
-    print(f"total {total:.1f}s, {words} words, Jira scene: {'capture' if D['shot'] else 'PLACEHOLDER'}", flush=True); assert total <= MAX_SECONDS, total
+    print(f"total {total:.1f}s, {words} words, Jira scene: {'screenshot' if D['shot'] or D['assets'] else 'PLACEHOLDER'}", flush=True); assert total <= MAX_SECONDS, total
     seg = render(D, tl, stills)
     if stills: return
     voice(tl, total); (B / "scenes.txt").write_text("".join(f"file '{seg[n]}'\n" for n in tl))
