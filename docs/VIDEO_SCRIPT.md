@@ -1,5 +1,18 @@
 # Video script
 
+## Built draft: docs/video/flow-doctor-demo-v1.mp4
+An 87 s animated draft for a judge who sees it once: who has the problem, the product in one line, one example chain, the "unblock today" answer, the Jira page, the health score, the AI assistant, and the same line again at the end. Three terms (issue, blocked, root blocker) and four numbers. Voice is generated locally, no music.
+
+Rebuild from the repo root (each tool's docstring has the details):
+```
+/usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py
+uv run --with playwright python tools/login_profile.py    # once: log in to the test site by hand
+uv run --with playwright python tools/record_jira.py      # captures the Flow health page
+uv run --with playwright python tools/make_video.py
+```
+Until the capture exists, the Jira scene shows a frame marked PLACEHOLDER. The script lives in `tools/narration_v1.py`.
+
+## Screen-recorded version (plan)
 Target 2:30, cap 3:00. English, no music. Screen recording of a terminal and Jira only. No third-party logos or product names in the footage, title or thumbnail: say "an MCP client" and use a plain terminal theme. Own demo data only.
 
 ## Before recording

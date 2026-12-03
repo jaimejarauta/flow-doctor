@@ -1,0 +1,210 @@
+<!doctype html>
+<!-- Stage for the v1 demo video. tools/make_video.py loads this page, calls init(D, TL) with the data it checked and the
+     narration timeline, then render(scene, t) once per frame and screenshots. Every animation is a CSS animation seeked
+     to t, so frames are deterministic. No external assets. An element's data-a lists its cues as name@beat+offset. -->
+<meta charset="utf-8">
+<style>
+:root{--bg:#f7f8f9;--card:#fff;--line:#dcdfe4;--fg:#172b4d;--mut:#626f86;--acc:#0c66e4;--red:#c9372c;--redbg:#ffeceb;--green:#216e4e;--greenbg:#dcfff1;
+  --sans:-apple-system,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;--mono:"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg)}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+.scene{position:absolute;left:0;top:0;width:1920px;height:1008px;display:none;animation:fade .35s ease both}
+.scene.on{display:block}
+.scene>*,.abs{position:absolute}
+/* captions: a slim band of their own below the picture; no scene draws into it */
+#cap{position:absolute;left:0;top:1008px;width:1920px;height:72px;background:#091e42;display:flex;align-items:center;justify-content:center;font-size:28px;color:#dfe5ee;letter-spacing:.2px}
+h1{margin:0;left:110px;top:60px;font-size:68px;font-weight:700;letter-spacing:-1.2px;white-space:nowrap}
+h1 em,.acc{font-style:normal;color:var(--acc)}
+.mut{color:var(--mut)}.red{color:var(--red)}.c{left:0;width:1920px;text-align:center}
+.note{left:110px;top:940px;font-size:24px;color:var(--mut)}
+.card{background:var(--card);border:3px solid var(--line);border-radius:16px;box-shadow:0 2px 6px rgba(9,30,66,.08)}
+.tk{width:460px;height:190px}
+.tk small{position:absolute;left:28px;top:22px;font-size:20px;font-weight:600;letter-spacing:2px;color:var(--mut)}
+.tk b{position:absolute;left:28px;top:54px;font-size:42px;letter-spacing:-.5px;white-space:nowrap}
+.loz{position:absolute;left:28px;bottom:24px;font-size:22px;font-weight:700;letter-spacing:1px;padding:5px 12px;border-radius:6px;background:var(--line);color:#44546f;white-space:nowrap}
+.loz.r{background:var(--redbg);color:#ae2e24}.loz.g{background:var(--greenbg);color:var(--green)}.loz.root{background:var(--red);color:#fff}
+.arrow{width:124px;height:5px;background:currentColor;color:#8590a2}
+.arrow::after{content:"";position:absolute;right:-4px;top:-10px;border-left:20px solid currentColor;border-top:12px solid transparent;border-bottom:12px solid transparent}
+.arrow span{position:absolute;left:-8px;top:-44px;width:140px;text-align:center;font-size:24px;color:var(--mut)}
+/* intro board */
+.col{width:330px;height:560px;background:#f1f2f4;border-radius:14px}
+.col>span{position:absolute;left:22px;top:18px;font-size:22px;font-weight:700;letter-spacing:1.5px;color:var(--mut)}
+.mini{left:18px;width:294px;height:96px;border-width:2px;border-radius:10px}
+.mini i{position:absolute;left:18px;top:22px;height:14px;border-radius:7px;background:#c1c7d0}
+.mini i+i{top:54px;background:#dcdfe4}
+.def b{display:block;font-size:84px;letter-spacing:-2px;line-height:1}.def span{display:block;font-size:40px;margin-top:12px;color:var(--mut)}
+/* page frame */
+.win{left:210px;top:170px;width:1500px;height:790px;overflow:hidden;border-radius:14px}
+.win .bar{left:0;top:0;width:100%;height:54px;background:#f1f2f4;border-bottom:2px solid var(--line);font-size:24px;line-height:52px;padding-left:26px;color:var(--mut)}
+.win .view{left:0;top:54px;width:100%;height:736px;overflow:hidden}
+.ph{left:0;top:0;width:100%;height:100%;background:repeating-linear-gradient(135deg,#f1f2f4 0 28px,#e6e8ec 28px 56px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.ph b{font-size:76px;letter-spacing:6px;color:#44546f}.ph span{font-size:36px;color:#44546f}.ph code{font:26px var(--mono);color:var(--mut)}
+#shot{left:0;top:0;width:100%}
+/* score */
+.num{left:240px;top:170px;width:470px;text-align:right;font-size:230px;font-weight:700;letter-spacing:-8px;line-height:1}
+.track{left:260px;top:470px;width:1400px;height:64px;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(135deg,#f5b5ae 0 12px,var(--redbg) 12px 24px)}
+.track div{height:100%;width:100%;background:var(--acc)}
+.why{width:440px;height:170px}.why b{position:absolute;left:28px;top:30px;font-size:42px}.why span{position:absolute;left:28px;top:96px;font-size:28px;color:var(--mut)}
+/* chat */
+.who{font-size:22px;font-weight:600;letter-spacing:2px;color:var(--mut)}
+.bub{font-size:42px;line-height:1.45;padding:22px 32px;border-radius:22px;white-space:nowrap}
+.bub.me{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bub mark{background:#fff7d6;color:inherit;padding:2px 8px;border-radius:6px;font-weight:700}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+@keyframes shrink{from{width:100%}to{width:var(--w)}}
+@keyframes scroll{to{transform:translateY(var(--dy))}}
+@keyframes out{to{opacity:0}}
+@keyframes dim{to{opacity:.3}}
+@keyframes hot{to{border-color:var(--red)}}
+@keyframes blue{to{border-color:var(--acc)}}
+@keyframes ink{to{color:var(--acc)}}
+</style>
+<div id="stage">
+
+<section class="scene" id="intro">
+  <h1 data-a="fade@0+0 out@1+0">A team is running late. <em>One task is stuck.</em></h1>
+  <div class="card tk" data-a="rise@0+.4 out@1+0" style="left:330px;top:400px"><small>TASK</small><b data-v="chain.0.label"></b><span class="loz r">STUCK</span></div>
+  <div class="arrow" data-a="fade@0+3.4 out@1+0" style="left:830px;top:495px;width:220px"><span style="width:236px">waiting on</span></div>
+  <div data-a="pop@0+3.8 out@1+0" style="left:1100px;top:400px;width:460px;height:190px;border:4px dashed #8590a2;border-radius:16px;text-align:center;font-size:120px;font-weight:700;line-height:180px;color:#8590a2">?</div>
+  <div class="c mut" data-a="fade@0+4.6 out@1+0" style="top:690px;font-size:44px">work that nobody is watching</div>
+
+  <h1 data-a="fade@1+.2 out@2+0">Teams track their tasks in <em>Jira</em></h1>
+  <div id="board" data-a="fade@1+.2 out@2+0" style="left:0;top:0"></div>
+  <div class="def" data-a="rise@1+1.9 out@2+0" style="left:1240px;top:290px"><b class="acc">issue</b><span>one ticket, one task</span></div>
+  <div class="def" data-a="rise@1+4.3 out@2+0" style="left:1240px;top:560px"><b class="red">blocked</b><span>waiting for another issue</span></div>
+
+  <div class="c" data-a="rise@2+0" style="top:270px;font-size:190px;font-weight:700;letter-spacing:-6px">Flow Doctor</div>
+  <div class="c" data-a="rise@2+.7" style="top:540px;font-size:72px;font-weight:700">finds the <span class="acc">one issue to fix today</span></div>
+  <div class="c mut" data-a="fade@2+2.4" style="top:670px;font-size:44px">so the rest can move</div>
+</section>
+
+<section class="scene" id="problem">
+  <h1>Example: the <em>billing migration</em> is late</h1>
+  <div id="chainP" style="left:0;top:0"></div>
+  <div class="c red" data-a="rise@2+.4" style="left:1350px;width:460px;top:520px;font-size:44px;font-weight:700">the real cause</div>
+  <div class="c mut" data-a="fade@2+1.6" style="left:1350px;width:460px;top:584px;font-size:32px">and nobody is looking at it</div>
+</section>
+
+<section class="scene" id="answer">
+  <h1>Flow Doctor finds the <em>root blocker</em></h1>
+  <div id="chainA" style="left:0;top:0"></div>
+  <div class="mut" data-a="fade@1-1.0 out@2+0" style="left:1350px;top:514px;width:470px;font-size:28px;line-height:1.3"><b style="color:var(--fg)">root blocker</b>: the issue at the end of the chain. Fix it and the rest can move.</div>
+  <div data-a="rise@1+1.9 out@2+0" style="left:110px;top:540px;width:1080px;text-align:center;font-size:64px;font-weight:700"><span class="acc"><span data-v="top.frees"></span> issues</span> can move again</div>
+  <div class="card" data-a="rise@2+.2" style="left:360px;top:640px;width:1200px;height:240px;border-left:14px solid var(--acc)">
+    <div class="abs acc" style="left:44px;top:30px;font-size:28px;font-weight:700;letter-spacing:3px">UNBLOCK TODAY</div>
+    <div class="abs" style="left:44px;top:78px;font-size:84px;font-weight:700;letter-spacing:-2px;white-space:nowrap" data-v="chain.2.label"></div>
+    <div class="abs" data-a="fade@2+2.6" style="left:800px;top:66px;font-size:48px;font-weight:700;white-space:nowrap">Ask <span data-v="top.owner"></span></div>
+    <div class="abs mut" data-a="fade@2+2.6" style="left:800px;top:134px;font-size:38px;white-space:nowrap">frees <span data-v="top.frees"></span> issues</div>
+  </div>
+  <div class="note" data-a="fade@2+.2">Example data from our demo project, ranked by the app's own code. The owner's name is made up.</div>
+</section>
+
+<section class="scene" id="page">
+  <h1>Inside Jira: the <em>Flow health</em> page</h1>
+  <div class="card win" data-a="rise@0+.3">
+    <div class="abs bar">Jira &nbsp;›&nbsp; your project &nbsp;›&nbsp; <b style="color:var(--fg)">Flow health</b></div>
+    <div class="abs view">
+      <div class="abs ph" id="ph"><b>PLACEHOLDER</b><span>Screen capture of the Flow health page in Jira goes here</span><code>tools/record_jira.py adds it after the one-time login</code></div>
+      <img class="abs" id="shot" data-a="scroll@1+.3">
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="score">
+  <h1>A <em>health score</em> for the project</h1>
+  <div class="num" data-a="out@1+.2">100</div>
+  <div class="num acc" data-a="pop@1+.5" data-v="ft.score"></div>
+  <div class="mut" style="left:740px;top:300px;font-size:64px">out of 100</div>
+  <div class="track"><div data-a="shrink@1+.5" id="fill"></div></div>
+  <div class="red" data-a="rise@1+2.4" style="left:1100px;top:554px;width:560px;text-align:right;font-size:44px;font-weight:700">−<span data-v="ft.lost"></span> points: blocked work</div>
+  <div class="card why" data-a="rise@0+2.2 hot@1+2.4" style="left:260px;top:690px"><b>Blocked</b><span>waiting for another issue</span></div>
+  <div class="card why" data-a="rise@0+2.7 dim@1+2.4" style="left:740px;top:690px"><b>Stuck</b><span>no movement for a week</span></div>
+  <div class="card why" data-a="rise@0+3.2 dim@1+2.4" style="left:1220px;top:690px"><b>Duplicates</b><span>the same task filed twice</span></div>
+  <div class="note" data-a="fade@1+.5">Real result for our test project.</div>
+</section>
+
+<section class="scene" id="assistant">
+  <h1>Your <em>AI assistant</em> can ask it too</h1>
+  <div class="who" data-a="fade@0+.3" style="right:110px;top:206px">YOU</div>
+  <div class="bub card me" data-a="rise@0+.3" style="right:110px;top:240px" data-v="ft.prompt"></div>
+  <div class="who" data-a="fade@1+.2" style="left:110px;top:410px">AI ASSISTANT, USING FLOW DOCTOR</div>
+  <div class="bub card" data-a="rise@1+.2" style="left:110px;top:444px">FT scores <b>80/100</b>. All 20 lost points come from blocked work.<br><span class="mut">…</span><br>Root blocker: FT-3 <span class="mut">…</span> has no assignee <span class="mut">…</span><br><mark data-a="fade@1+2.2">Today's action: give FT-3 an owner.</mark></div>
+  <div class="mut" data-a="fade@1+.8" style="left:110px;top:780px;font-size:30px"><b style="color:var(--fg)">FT</b>: our test project &nbsp;·&nbsp; <b style="color:var(--fg)">FT-3</b>: one of its issues &nbsp;·&nbsp; <b style="color:var(--fg)">assignee</b>: the person who owns an issue</div>
+  <div class="note" data-a="fade@1+.2">The answer our assistant gave on the test project, shortened: “…” marks each cut.</div>
+</section>
+
+<section class="scene" id="end">
+  <div class="c" data-a="rise@0+0 out@1+0" style="top:300px;font-size:170px;font-weight:700;letter-spacing:-5px">Read-only</div>
+  <div class="c mut" data-a="fade@0+1.6 out@1+0" style="top:540px;font-size:52px">It reads your Jira data. It never changes an issue.</div>
+  <div class="c" data-a="rise@1+.2" style="top:170px;font-size:170px;font-weight:700;letter-spacing:-5px">Flow Doctor</div>
+  <div class="c" data-a="rise@1+.8" style="top:400px;font-size:68px;font-weight:700">The <span class="acc">one issue to fix today</span></div>
+  <div class="c mut" data-a="fade@1+2.6" style="top:510px;font-size:44px">in Jira, or through your AI assistant</div>
+  <div class="c acc" data-a="rise@1+3.6" style="top:680px;font-size:52px;font-weight:700">github.com/jaimejarauta/flow-doctor</div>
+  <div class="c mut" data-a="fade@1+3.6" style="top:780px;font-size:32px">An app for Jira, built on Atlassian Forge · read-only · open source</div>
+</section>
+
+<div id="cap"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const add = (p, cls, html, x, y, a) => { const e = document.createElement('div'); e.className = cls + ' abs'; e.innerHTML = html; e.style.left = x + 'px'; e.style.top = y + 'px'; if (a) e.dataset.a = a; p.appendChild(e); return e; };
+const X = [110, 730, 1350], Y = 300;  // the three issues of the chain: late task, what it waits for, the root blocker
+
+function chain(root, cue) {  // cue(i) -> {card, arrow, loz: [[class, text, cues]...]}
+  D.chain.forEach((n, i) => {
+    const c = cue(i), card = add(root, 'card tk', `<small>ISSUE</small><b>${n.label}</b>`, X[i], Y, c.card);
+    c.loz.forEach(([cls, text, a]) => { const l = document.createElement('span'); l.className = 'loz ' + cls; l.textContent = text; if (a) l.dataset.a = a; card.appendChild(l); });
+    if (i) add(root, 'arrow', '<span>waits for</span>', X[i] - 142, Y + 92, c.arrow);
+  });
+}
+
+function build() {
+  // problem: the late task, then what it waits for, then the cause nobody is looking at
+  chain($('#chainP'), i => [
+    {card: 'rise@0+1.0 dim@2+.2', loz: [['r', 'BLOCKED', 'pop@0+3.2']]},
+    {card: 'rise@1+.3 dim@2+.2', arrow: 'fade@1+.1 dim@2+.2', loz: [['r', 'BLOCKED', 'pop@1+2.2']]},
+    {card: 'rise@1+2.2 hot@2+.2', arrow: 'fade@1+2.0', loz: [['', 'TO DO', '']]},
+  ][i]);
+  // answer: walk the chain, name the root blocker, finish it, the other two move; then the chain dims behind the answer card
+  chain($('#chainA'), i => [
+    {card: 'dim@2+0', loz: [['r', 'BLOCKED', 'out@1+1.8'], ['g', 'CAN MOVE', 'pop@1+1.9']]},
+    {card: 'dim@2+0', arrow: 'ink@0+.6 dim@2+0', loz: [['r', 'BLOCKED', 'out@1+1.8'], ['g', 'CAN MOVE', 'pop@1+1.9']]},
+    {card: 'blue@0+2.0 dim@2+0', arrow: 'ink@0+1.4 dim@2+0', loz: [['', 'TO DO', 'out@1-1.6'], ['root', 'ROOT BLOCKER', 'pop@1-1.5 out@1+.7'], ['g', 'DONE', 'pop@1+.8']]},
+  ][i]);
+  // intro board: three columns of blank tickets; one is singled out as "an issue", one as "blocked"
+  [['TO DO', 3], ['IN PROGRESS', 3], ['DONE', 2]].forEach(([name, n], c) => {
+    const col = add($('#board'), 'col', `<span>${name}</span>`, 110 + c * 360, 250);
+    for (let k = 0; k < n; k++) {
+      const m = add(col, 'card mini', `<i style="width:${[200, 150, 230][(c + k) % 3]}px"></i><i style="width:${[110, 170, 90][(c + k) % 3]}px"></i>`, 18, 64 + k * 114);
+      if (c === 0 && k === 0) m.dataset.a = 'blue@1+1.9';
+      if (c === 1 && k === 1) { m.dataset.a = 'hot@1+4.3'; const l = document.createElement('span'); l.className = 'loz r'; l.textContent = 'BLOCKED'; l.style.cssText = 'left:auto;right:12px;bottom:10px;font-size:16px'; l.dataset.a = 'pop@1+4.3'; m.appendChild(l); }
+    }
+  });
+  $('#fill').style.setProperty('--w', D.ft.score + '%');
+  if (D.shot) {  // the real capture replaces the placeholder and scrolls if it is taller than the window
+    $('#ph').remove(); $('#shot').src = D.shot.src;
+    $('#shot').style.setProperty('--dy', Math.min(0, 736 - D.shot.h * 1500 / D.shot.w) + 'px');
+  } else $('#shot').remove();
+}
+
+const SPEC = {fade: '.45s ease', rise: '.55s cubic-bezier(.2,.8,.2,1)', pop: '.45s cubic-bezier(.2,1.3,.4,1)', shrink: '1.4s cubic-bezier(.4,0,.2,1)', scroll: '3s ease-in-out'};  // entrances fill both; state changes (dim, out, hot...) fill forwards
+function init(d, tl) {
+  window.D = d; window.TL = tl; build();
+  const get = k => k.split('.').reduce((o, p) => o[p], D);
+  document.querySelectorAll('[data-v]').forEach(e => { e.textContent = get(e.dataset.v); });
+  document.querySelectorAll('.scene').forEach(sc => sc.querySelectorAll('[data-a]').forEach(e => {
+    e.style.animation = e.dataset.a.trim().split(/\s+/).filter(Boolean).map(s => {
+      const [, name, b, off] = s.match(/^(\w+)@(\d+)([+-][\d.]+)$/), t = TL[sc.id].beats[+b].t0 + parseFloat(off);
+      return `${name} ${SPEC[name] ? SPEC[name] + ' ' + t.toFixed(3) + 's both' : '.4s ease ' + t.toFixed(3) + 's forwards'}`;
+    }).join(',');
+  }));
+  return document.fonts.ready.then(() => Promise.all([...document.images].map(i => i.decode())));
+}
+function render(scene, t) {
+  document.querySelectorAll('.scene').forEach(s => s.classList.toggle('on', s.id === scene));
+  const b = TL[scene].beats.find(b => t >= b.t0 - .15 && t < b.t1 + .25); $('#cap').textContent = b ? b.cap : '';
+  document.getAnimations().forEach(a => { a.pause(); a.currentTime = t * 1000; });
+}
+</script>
