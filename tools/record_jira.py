@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Capture the Flow health page from Jira for the demo video, without a window, using the profile that
-tools/login_profile.py saved. Writes build/jira/health.png; tools/make_video.py puts it in the Jira scene in place of
-the placeholder.
+tools/login_profile.py saved. Writes build/jira/health.png. The v1 video shows that file as it is. The v2 video uses the
+committed docs/video/assets/flow-health-ft.png: to refresh it, copy a new capture over it and re-place the callouts in
+tools/video_v2.html.
 
 Run from the repo root:  uv run --with playwright python tools/record_jira.py [site [project]]
 Defaults: flowdoctor-test.atlassian.net FT. For the richer demo data: jaimejarauta.atlassian.net DEMO.
@@ -51,4 +52,4 @@ if __name__ == "__main__":
         top = max(tabs["y"] - HEADROOM, 0); bottom = min(panel["y"] + panel["height"] + PAD, VIEW["height"])
         OUT.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=OUT / "health.png", clip={"x": max(tabs["x"] - PAD, 0), "y": top, "width": tabs["width"] + 2 * PAD, "height": bottom - top})
-        ctx.close(); print("wrote", OUT / "health.png", "- look at it, then: uv run --with playwright python tools/make_video.py")
+        ctx.close(); print("wrote", OUT / "health.png", "- look at it before using it in a video")

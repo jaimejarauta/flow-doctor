@@ -4,13 +4,13 @@ a hash of (text, voice, speed, trim), which is where tools/make_video.py looks f
 skipped, and the model is not loaded when nothing is missing. TRIM cuts Kokoro's silent padding from each sentence, so
 the builder alone sets the pauses.
 Run from the repo root (the lock keeps two local models from running at once on this Mac):
-  /usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py [v1]
+  /usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py [v2]
 """
 import hashlib, importlib, json, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent)); TTS = Path(__file__).resolve().parent.parent / "build" / "cache" / "tts"
-N = importlib.import_module(f"narration_{sys.argv[1] if len(sys.argv) > 1 else 'v1'}")
+N = importlib.import_module(f"narration_{sys.argv[1] if len(sys.argv) > 1 else 'v2'}")
 pipe = None
 
 
