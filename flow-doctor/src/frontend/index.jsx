@@ -11,7 +11,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const browse = (key) => `/browse/${key}`;
 
 const tile = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150', minWidth: '140px' });
-const action = xcss({ backgroundColor: 'color.background.neutral', borderRadius: 'border.radius', padding: 'space.150' });
+const answer = xcss({ backgroundColor: 'color.background.neutral', borderColor: 'color.border.brand', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.200' });
 
 // One resolver call per section, so a failure in one never blanks the page.
 function useCall(name, payload) {
@@ -80,24 +80,42 @@ const NothingToUnblock = ({ h }) => {
   return <EmptyState header="No single blocker to clear" description={`${plural(h.blockedCount, 'issue')} blocked. ${why} ${hidden}`.trim()} />;
 };
 
-const UnblockToday = ({ h }) => (
-  <Stack space="space.100">
-    <Heading size="medium">Unblock today</Heading>
-    {h.today.length ? h.today.map((t, i) => (
-      <Box key={t.issue} xcss={action}>
-        <Stack space="space.050">
-          <Inline space="space.100" alignBlock="center">
-            <Text><Strong>{i + 1}.</Strong></Text>
-            <Link href={browse(t.issue)}>{t.issue}</Link>
-            <Text>{t.summary}</Text>
+const frees = (t) => (t.unblocks.length ? `It frees ${plural(t.unblocks.length, 'issue')}: ${t.unblocks.join(', ')}.` : t.downstream.length ? 'Clearing it alone frees nothing yet.' : '');
+const owns = (t) => (t.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${t.assignee} owns it.`);
+
+// The one answer first, then the rest of today's list in smaller type.
+const UnblockToday = ({ h }) => {
+  const [first, ...rest] = h.today;
+  if (!first) return <NothingToUnblock h={h} />;
+  return (
+    <Stack space="space.200">
+      <Box xcss={answer}>
+        <Stack space="space.100">
+          <Heading size="large">{first.downstream.length ? `Clear ${first.issue} first` : first.action}</Heading>
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Link href={browse(first.issue)}>{first.issue}</Link>
+            <Text>{first.summary}</Text>
+            <Owner name={first.assignee} />
           </Inline>
-          <Text><Strong>{t.action}.</Strong> {t.why}</Text>
-          {t.deliveryImpactDays > 0 && <Text>Delivery date: about {t.deliveryImpactDays} days sooner at 85% confidence. {t.deliveryImpactCaveat}</Text>}
+          <Text><Strong>{[frees(first), owns(first)].filter(Boolean).join(' ')}</Strong></Text>
+          <Text>{first.why}</Text>
+          {first.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(first.deliveryImpactDays, 'day')} sooner (estimate, 85% confidence). {first.deliveryImpactCaveat}</Text>}
         </Stack>
       </Box>
-    )) : <NothingToUnblock h={h} />}
-  </Stack>
-);
+      {rest.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="small">Then</Heading>
+          {rest.map((t) => (
+            <Inline key={t.issue} space="space.100" shouldWrap>
+              <Link href={browse(t.issue)}>{t.issue}</Link>
+              <Text>{t.action}. {frees(t)} {t.why}</Text>
+            </Inline>
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
 
 const FACTORS = { stuck: 'stuck issues', blocked: 'blocked issues', duplicates: 'possible duplicates' };
 const reason = (parts) => {
@@ -109,7 +127,7 @@ const reason = (parts) => {
 
 const ScoreBreakdown = ({ score, parts }) => (
   <Stack space="space.100">
-    <Heading size="medium">Score</Heading>
+    <Heading size="medium">Health score</Heading>
     <ProgressBar value={score / 100} appearance={score >= 75 ? 'success' : 'default'} />
     <Text>{reason(parts)} Each factor is the share of open issues affected. Issues with unknown age are never counted as stuck.</Text>
   </Stack>
@@ -117,10 +135,10 @@ const ScoreBreakdown = ({ score, parts }) => (
 
 const RootBlockers = ({ roots, hidden }) => (
   <Stack space="space.100">
-    <Heading size="medium">Root blockers</Heading>
+    <Heading size="medium">Root blockers, biggest first</Heading>
     {roots.length ? (
       <Table
-        head={['Blocker', 'Owner', 'In status', 'Frees', 'Downstream (traced)', 'Issue-days waiting']}
+        head={['Blocker', 'Owner', 'In status', 'Frees', 'Waiting behind it', 'Issue-days lost']}
         rows={roots.map((r) => [
           issueCell(r.key, r.summary),
           { content: <Owner name={r.assignee} /> },
@@ -187,6 +205,7 @@ const Stat = ({ label, value, hint }) => (
 
 const Metrics = ({ f }) => (f.sample ? (
   <Stack space="space.150">
+    <Heading size="medium">How long work takes</Heading>
     <Inline space="space.150" shouldWrap>
       <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
       <Stat label="Flow efficiency" value={`${f.flowEfficiencyPct}%`} hint="time not spent waiting" />
@@ -225,8 +244,8 @@ const Forecast = ({ fc, weeksUsed }) => {
   const when = (d) => d ?? `after ${fc.horizonWeeks} weeks`;
   return (
     <Stack space="space.100">
-      <Heading size="medium">Forecast</Heading>
-      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If the team keeps this pace and adds no work, the table shows when the {plural(fc.remaining, 'open issue')} should be done. Each row is the share of {fc.trials.toLocaleString('en-US')} simulated runs that finish by that date.</Text>
+      <Heading size="medium">{`Likely done by ${when(fc.confidence?.p85)}`}</Heading>
+      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If the team keeps this pace and adds no work, the {plural(fc.remaining, 'open issue')} should be done by the dates below. Each row is the share of simulated runs that finish by then.</Text>
       {fc.estimated && <SectionMessage appearance="warning" title="History was cut"><Text>The search for finished issues stopped at its limit, so this uses only the most recent weeks. The dates may be too optimistic.</Text></SectionMessage>}
       {fc.sample.small && !fc.estimated && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or active weeks. Treat these dates as rough.</Text></SectionMessage>}
       <Table
@@ -257,7 +276,7 @@ const App = () => {
     <Stack space="space.200">
       <Inline space="space.150" alignBlock="center" spread="space-between">
         <Inline space="space.150" alignBlock="center">
-          {health.data && !health.data.unavailable && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100{health.data.partial ? ' (partial read)' : ''}</Lozenge>}
+          {health.data && !health.data.unavailable && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>Health {health.data.score} of 100{health.data.partial ? ', partial read' : ''}</Lozenge>}
           {health.data && !health.data.unavailable && <Text>{plural(health.data.openCount, 'open issue')}</Text>}
         </Inline>
         <Select
@@ -272,16 +291,16 @@ const App = () => {
         <TabList><Tab>Health</Tab><Tab>Flow and forecast</Tab></TabList>
         <TabPanel>
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
-            <Stack space="space.250">
-              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 20 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
-              <Text>History of {plural(h.openCount, 'open issue')}: {h.historyCoverage.complete} complete, {h.historyCoverage.truncated} truncated, {h.historyCoverage.missing} missing. Only complete history counts toward stuck. {h.unverifiedBlockedCount > 0 && `${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
+            <Stack space="space.300">
               <UnblockToday h={h} />
-              <Text>See the whole blocker web at a glance: open Apps, then Blocker map.</Text>
-              <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
+              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 20 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
-              <SuggestedLinks data={h} />
               <StuckIssues data={h} />
+              <SuggestedLinks data={h} />
               <Duplicates rows={h.duplicates} />
+              <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
+              <Text>To see every blocker at once, open Apps, then Blocker map.</Text>
+              <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history counts toward stuck.{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
             </Stack>
           )}</Loaded>
         </TabPanel>
@@ -289,9 +308,9 @@ const App = () => {
           <Loaded title="flow metrics" state={flow} retry={retryFlow}>{(f) => (
             <Stack space="space.250">
               <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget or 20 s time limit: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
+              <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
               <Metrics f={f} />
               <Aging f={f} />
-              <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
             </Stack>
           )}</Loaded>
         </TabPanel>

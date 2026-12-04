@@ -34,7 +34,7 @@ export function layout(nodes, edges, { width = 900, height = 560, iterations = 3
         const q = at.get(sorted[j].key);
         let dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy;
         if (d2 < 0.01) { dx = 0.1 * (i - j); dy = 0.1; d2 = dx * dx + dy * dy; }
-        const d = Math.sqrt(d2), gap = size.get(sorted[i].key) + size.get(sorted[j].key) + 22;
+        const d = Math.sqrt(d2), gap = size.get(sorted[i].key) + size.get(sorted[j].key) + 32;
         const f = 2600 / (d2 + 40) + (d < gap ? (gap - d) * 0.6 : 0); // circles never overlap, and their labels keep room
         p.vx += (dx / d) * f; p.vy += (dy / d) * f; q.vx -= (dx / d) * f; q.vy -= (dy / d) * f;
       }

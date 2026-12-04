@@ -4,6 +4,21 @@ import { layout, radius } from './layout.js';
 
 const W = 900, H = 560, SVG = 'http://www.w3.org/2000/svg';
 const STATE = { root: 'Root blocker', blocked: 'Blocked', clear: 'No open blocker', hidden: 'Hidden or unchecked', done: 'Done' };
+// Word legend: shape and outline carry the state as well as colour.
+const KEY = { root: 'Root blocker (square)', blocked: 'Blocked', clear: 'Free to start (hollow)', done: 'Done (tick)', hidden: 'Hidden (dashed)' };
+
+// One glyph per state, shared by the map and the legend. Roots are squares, the rest circles.
+function glyph(parent, state, r, loop) {
+  const body = state === 'root' ? s('rect', { x: -r, y: -r, width: 2 * r, height: 2 * r, rx: 3, class: 'body' }, parent) : s('circle', { r, class: 'body' }, parent);
+  if (state === 'done') s('path', { d: `M${-r * 0.5} 0L${-r * 0.1} ${r * 0.4}L${r * 0.55} ${-r * 0.4}`, class: 'tick' }, parent);
+  if (loop) s('circle', { r: r + 4, class: 'loopring' }, parent);
+  return body;
+}
+function swatch(state, loop) {
+  const svg = s('svg', { viewBox: '-13 -13 26 26', width: 16, height: 16, 'aria-hidden': 'true', class: `sw node n-${state}` });
+  glyph(svg, state, 8, loop);
+  return svg;
+}
 
 const h = (tag, attrs = {}, text) => {
   const e = document.createElement(tag);
@@ -59,21 +74,24 @@ function draw(project, data, app) {
   app.replaceChildren();
   const top = g.nodes.find((n) => n.top && n.state === 'root');
   const text = summaryText(project, g, top);
-  app.appendChild(h('h2', {}, 'Blocker map'));
-  app.appendChild(h('p', { class: 'sum' }, text));
-  if (!g.nodes.length) { app.appendChild(h('p', {}, 'This project has no blocker links, so there is no web to draw.')); return; }
+  const owner = top && (top.owner === 'UNASSIGNED' || !top.owner ? 'Nobody owns it.' : `Ask ${top.owner}.`);
+  app.appendChild(h('h1', {}, top ? `Clear ${top.key} first. It frees ${plural(top.freed, 'issue')}. ${owner}` : 'No single blocker stands out.'));
+  const loops = g.nodes.filter((n) => n.loop).length;
+  const sub = [`${plural(g.nodes.length, 'issue')} with blocker links in ${project}.`, loops ? `${plural(loops, 'issue')} wait on each other in a loop and need a link removed.` : '', g.shown < g.total ? `Showing ${g.shown} of ${g.total}.` : '', data.partial ? 'The read was partial, so issues may be missing.' : ''];
+  app.appendChild(h('p', { class: 'sum' }, sub.filter(Boolean).join(' ')));
+  if (!g.nodes.length) { app.replaceChildren(h('h1', {}, 'No blocker links yet'), h('p', { class: 'sum' }, 'Nothing in this project is linked as "is blocked by", so there is nothing to map.')); return; }
 
-  const legend = h('p', { class: 'legend' });
-  for (const [k, label] of Object.entries(STATE)) { legend.appendChild(h('span', { class: `dot n-${k}` })); legend.appendChild(document.createTextNode(`${label}  `)); }
-  legend.appendChild(h('span', { class: 'dot loopdot' })); legend.appendChild(document.createTextNode('Loop  '));
-  legend.appendChild(document.createTextNode('Circle size = issues freed. Hover a root blocker to see what it frees. Click an issue to open it.'));
+  const legend = h('ul', { class: 'legend' });
+  for (const [k, label] of Object.entries(KEY)) { const li = h('li', {}, label); li.prepend(swatch(k)); legend.appendChild(li); }
+  const lp = h('li', {}, 'In a loop (red)'); lp.prepend(swatch('blocked', true)); legend.appendChild(lp);
   app.appendChild(legend);
+  app.appendChild(h('p', { class: 'hint' }, 'An arrow points to the issue that must finish first. Bigger means it frees more. Hover to see what is freed. Click to open.'));
 
   const wrap = h('div', { class: 'wrap' });
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': text, class: 'map' });
   const defs = s('defs', {}, svg);
   for (const [id, cls] of [['arrow', 'arrow'], ['arrow-loop', 'arrow loop'], ['arrow-lit', 'arrow lit']]) {
-    const m = s('marker', { id, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '6', markerHeight: '6', orient: 'auto-start-reverse' }, defs);
+    const m = s('marker', { id, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '9', markerHeight: '9', markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, defs);
     s('path', { d: 'M0 0L10 5L0 10z', class: cls }, m);
   }
   const pos = layout(g.nodes, g.edges, { width: W, height: H });
@@ -82,16 +100,15 @@ function draw(project, data, app) {
     const a = pos.get(e.from), b = pos.get(e.to);
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
     const x1 = a.x + (dx / d) * size.get(e.from), y1 = a.y + (dy / d) * size.get(e.from);
-    const x2 = b.x - (dx / d) * (size.get(e.to) + 3), y2 = b.y - (dy / d) * (size.get(e.to) + 3);
-    return { e, el: s('line', { x1, y1, x2, y2, class: `edge${e.loop ? ' loop' : ''}`, 'marker-end': `url(#${e.loop ? 'arrow-loop' : 'arrow'})` }, svg) };
+    const x2 = b.x - (dx / d) * (size.get(e.to) + (top?.key === e.to ? 11 : 3)), y2 = b.y - (dy / d) * (size.get(e.to) + (top?.key === e.to ? 11 : 3));
+    return { e, el: s('line', { x1, y1, x2, y2, class: `edge${e.loop ? ' loop' : ''}${top && e.to === top.key && top.frees?.includes(e.from) ? ' top' : ''}`, 'marker-end': `url(#${e.loop ? 'arrow-loop' : 'arrow'})` }, svg) };
   });
   const tip = h('div', { class: 'tip', hidden: '' });
   const nodeEls = new Map();
-  const by = new Map(g.nodes.map((n) => [n.key, n]));
   const focus = (n) => {
     const lit = new Set([n.key, ...(n.frees ?? [])]);
     svg.classList.add('focus');
-    [...lit].forEach((k, i) => { const g2 = nodeEls.get(k); if (g2) { g2.classList.add('lit'); g2.firstChild.style.animationDelay = `${i * 90}ms`; } });
+    lit.forEach((k) => nodeEls.get(k)?.classList.add('lit'));
     for (const { e, el } of edgeEls) if (lit.has(e.from) && lit.has(e.to)) { el.classList.add('lit'); el.setAttribute('marker-end', 'url(#arrow-lit)'); }
   };
   const blur = () => {
@@ -101,10 +118,13 @@ function draw(project, data, app) {
   };
   for (const n of g.nodes) {
     const p = pos.get(n.key), r = size.get(n.key);
-    const grp = s('g', { class: `node n-${n.state}${n.loop ? ' in-loop' : ''}`, tabindex: '0', role: 'link', 'aria-label': `${n.key} ${STATE[n.state]}${n.freed ? `, frees ${n.freed}` : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
-    s('circle', { r, class: 'body' }, grp);
-    if (n.top) s('circle', { r: r + 8, class: 'ring' }, grp);
-    if (n.state === 'root' || n.freed || n.loop || n.top) { const t = s('text', { y: r + 12, class: 'lbl' }, grp); t.textContent = n.key; }
+    const grp = s('g', { class: `node n-${n.state}`, tabindex: '0', role: 'link', 'aria-label': `${n.key} ${STATE[n.state]}${n.freed ? `, frees ${n.freed}` : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
+    glyph(grp, n.state, r, n.loop);
+    if (n.top) s('circle', { r: r + 9, class: 'ring' }, grp);
+    if (g.nodes.length <= 40 || n.state === 'root' || n.loop || n.top) { // big maps label only the issues that matter
+      const t = s('text', { y: r + (n.top ? 22 : 14), class: `lbl${n.top ? ' top' : ''}` }, grp);
+      t.textContent = n.top ? `${n.key}  frees ${n.freed}` : n.key;
+    }
     nodeEls.set(n.key, grp);
     const show = (ev) => {
       tip.replaceChildren(h('strong', {}, n.key), document.createTextNode(n.summary ? ` ${n.summary}` : n.why === 'no-access' ? ' (not visible to you)' : ' (not loaded)'));
@@ -129,7 +149,6 @@ function draw(project, data, app) {
   det.appendChild(h('summary', {}, 'Table view'));
   det.appendChild(table(g));
   app.appendChild(det);
-  if (data.partial) app.appendChild(h('p', { class: 'note' }, 'The read was partial, so the map may be missing issues.'));
 }
 
 // A global page has no project of its own, so the page offers a picker. Selecting a project redraws the map.
@@ -157,7 +176,8 @@ async function show(project, body) {
     for (const p of projects) pick.appendChild(h('option', { value: p.key }, `${p.name} (${p.key})`));
     const body = h('div');
     pick.addEventListener('change', () => show(pick.value, body));
-    app.replaceChildren(h('label', {}, 'Project  '), pick, body);
+    app.replaceChildren(h('label', { class: 'pick' }, 'Project '), body);
+    app.firstChild.appendChild(pick);
     show(pick.value, body);
   } catch (e) {
     app.textContent = `The map could not be loaded: ${e?.message ?? e}`;
