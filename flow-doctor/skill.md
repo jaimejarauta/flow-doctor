@@ -8,9 +8,9 @@ description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for
 Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
 
 ## Setup
-1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor (`rovo:mcp` is in preview).
+1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then.
 2. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. Any MCP client with HTTP transport works.
-3. Run `/mcp`, authorize once in the browser, then ask "What should we unblock in PAY?".
+3. Run `/mcp`, authorize once in the browser and select the same site you enabled the tools on, then ask "What should we unblock in PAY?".
 
 ## Which tool
 | Question | Tool |
@@ -23,7 +23,7 @@ Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). The
 | When will it be done? | `forecast-delivery(projectKey, remaining?)` |
 
 ## Stand-up: what do we unblock today
-1. `project-health(projectKey="PAY")`. Read `today` first: zero to three actions, each with `assignee`, `action`, `why`, `unblocks` and `downstream`. If `today` is empty and `blockedCount` is above 0, report that: with `cycle: true` the blocked issues wait on each other in a loop and a person has to break a link. Report them in order, with the issue key and owner. Do not reorder them; they are ranked by issues freed, then downstream issues, then idle time. `unblocks` are the issues that become unblocked once that issue is cleared. `downstream` also lists issues further down the chain or with other open blockers: do not say those are freed.
+1. `project-health(projectKey="PAY")`. Read `today` first: zero to three actions, each with `assignee`, `action`, `why`, `unblocks` and `downstream`. If `today` is empty and `blockedCount` is above 0, report that: with `cycle: true` the blocked issues wait on each other in a loop and a person has to break a link. Report them in order, with the issue key and owner. Do not reorder them; they are ranked by issues freed, then downstream issues traced, then idle time. `unblocks` counts every fetched issue; `downstream` only the traced ones (the first 10 blocked issues). `unblocks` are the issues that become unblocked once that issue is cleared. `downstream` also lists issues further down the chain or with other open blockers: do not say those are freed.
 2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points. The score is rounded and the terms are approximate.
 3. For one action that needs detail, call `trace-blockers(issueKey=<an issue it unblocks>)`.
 Use `days=3` for a fast team.
@@ -42,13 +42,13 @@ Use `days=3` for a fast team.
 3. For a backlog sweep, take the `duplicates` from `project-health` and confirm each with this tool.
 
 ## Caveats to relay
-- Lists are capped. When `truncated` is true, say "showing `returned` of `total`", never that the list is complete.
-- `partial: true` means the search hit its 500-issue cap: counts are lower bounds.
+- Lists are capped. `find-stuck-issues` and `find-similar-issues` return `total`, `returned`, `truncated`: say "showing `returned` of `total`". `project-health` uses `stuckCount`/`stuckReturned`/`stuckTruncated`, `duplicateCount`/`duplicatesTruncated`; `flow-metrics` uses `agingTotal`/`agingReturned`/`agingTruncated`.
+- `partial: true` (a boolean on `project-health`, `find-stuck-issues`, `find-similar-issues`) means the search hit its page budget (up to 5 pages of 100): counts are lower bounds. `fetched` says how many issues were read. On `flow-metrics` and `forecast-delivery`, `partial` is an object, `{done, open}`.
 - `rankingSubset: true` means `today` and `rootBlockers` come from the first `blockedTraced` of `blockedCount` blocked issues. Say so.
-- `traceTruncated`, `truncated` or `restricted` means a chain is incomplete, or contains issues the user cannot see. Say so and do not guess the missing issues.
-- `days` or `idleDays` of `null` means the age is unknown (no status history returned): say "unknown", never a number. `estimated: true` with a number means Jira returned only part of the history, so the age is an upper bound. `project-health` leaves both kinds out of the stuck count and reports `unknownAgeCount`; `find-stuck-issues` skips unknown ages and reports `unknownAgeCount`.
+- `traceTruncated` or `truncated` means a chain was cut; `restricted` (on `trace-blockers`) or `restrictedBlockers` (on `project-health`) lists issues the user cannot see. `unverifiedBlockedCount` is issues whose only blockers are hidden or unresolved: not counted as blocked. Say so and do not guess the missing issues.
+- `idleDays` of `null` on a root blocker means the age is unknown (no status history returned): say "unknown", never a number; `estimated: true` with a number means partial history, an upper bound. The stuck lists and the score use confirmed ages only. `historyCoverage` gives `{complete, truncated, missing}`. `find-stuck-issues` lists confirmed ages in `issues` and upper-bound ones apart in `possiblyStuck` (`maxDays`): say "possibly stuck, at most N days".
 - Blockers are links of type Blocks or any type labelled "is blocked by". A custom type with another label is not seen.
-- `error` on a forecast: relay its text as written. It can mean no completed issues, less than one full week of history, or an open backlog larger than the fetch (then pass `remaining`). A date after `horizonWeeks` is null, so say "beyond two years".
+- A forecast has `sample` (`completed` issues, `nonzeroWeeks`, `weeks`). Quote the completed count with the dates, and when `sample.small` is true say the dates are rough. `error` on a forecast: relay its text as written. It can mean no completed issues, less than one full week of history, or an open backlog larger than the fetch (then pass `remaining`). A date after `horizonWeeks` is null, so say "beyond two years".
 - New projects have no history, so stuck lists and forecasts are empty. Say that instead of reporting a healthy project.
 
 ## Rules

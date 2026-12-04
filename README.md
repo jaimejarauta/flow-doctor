@@ -33,13 +33,13 @@ Use the install link in the Devpost entry. You need a Jira Cloud site where you 
 
 1. Install the app on the site.
 2. Open a project and choose **Flow health** in the project tabs (in new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
-3. Agents (the panel needs none of this): an admin enables the tools under Atlassian Administration, Apps, Connected apps, Flow Doctor (`rovo:mcp` is in preview). Then, with the install link's endpoint:
+3. Agents (the panel needs none of this; `rovo:mcp` is in preview). A site admin opens Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turn on each tool you want (they are off until an admin does). Custom agents in Rovo Studio and compatible external MCP clients can then use them. For an external client, with the install link's endpoint:
 
 ```
 claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f
 ```
 
-Run `/mcp`, authorize in the browser, and ask: "Give me a health check of <KEY> and tell me what to unblock first."
+Run `/mcp`, authorize in the browser (select the same site you enabled the tools on), and ask: "Give me a health check of <KEY> and tell me what to unblock first."
 
 ### Two-minute check on a new project
 
@@ -56,7 +56,7 @@ Leave the assignee empty. Open **Flow health** with the default threshold (7 day
 - Unblock today, first and only action: "Assign an owner to KEY-2", clearing it frees KEY-1 and KEY-3. If Jira auto-assigns issues, the action reads "Ask <name> to clear KEY-2" instead.
 - Root blockers: KEY-2, frees KEY-1, KEY-3.
 - Score 80 / 100: 100 - 0 (stuck) - 20 (blocked) - 0 (duplicates). Nothing is stuck yet because the issues are new.
-- Flow and forecast tab: "No finished work with history yet". That is correct for a new project.
+- Flow and forecast tab: "No usable cycle-time sample yet". That is correct for a new project.
 
 The MCP call `project-health` on the same project returns the same action in `today`. `flow-doctor/fixtures/first-run.json` holds this fixture and `npm test` checks the expected values.
 
@@ -66,11 +66,11 @@ The MCP call `project-health` on the same project returns the same action in `to
 |---|---|
 | Nothing to unblock | No open issue is blocked, and none is idle past the threshold. |
 | No single blocker to clear | Issues are blocked but no root was found: they wait on each other in a loop (break a link), or their blockers are hidden by permissions or cut at the trace limit. |
-| Issues with missing or incomplete status history | Counted as open, never as stuck. Their age is unknown. |
-| No finished work with history yet | No Done issue with a completion date in the last 84 days. Cycle time and the forecast need some. |
+| History: N complete, N truncated, N missing | Only complete history counts toward stuck. Truncated history gives an upper-bound age, missing history gives none. Both still count as open. |
+| No usable cycle-time sample yet | No finished issue whose history shows work starting. The forecast needs only completion dates, so it can still appear. |
 | Forecast error text | Quoted as is: no completed issues, under one full week of history, or an open backlog larger than the fetch. |
 
-A new project has no status history beyond creation, so stuck counts and forecasts stay thin until issues age and get resolved. Set the threshold to 0 days to list everything now. [docs/demo-data.md](docs/demo-data.md) explains how we built history for the demo site.
+A new project has no status history beyond creation, so stuck counts and forecasts stay thin until issues age and get resolved. Set the threshold to 0 days to list every issue whose age is known. [docs/demo-data.md](docs/demo-data.md) explains how we built history for the demo site.
 
 ## How it works
 
@@ -79,7 +79,7 @@ A new project has no status history beyond creation, so stuck counts and forecas
 - `src/service.js` is the Jira REST glue. Every call runs as the invoking user, so Jira permissions apply. Keys are validated before they reach JQL.
 - `skill.md` teaches third-party agents which tool to call and how to report caveats.
 
-The tools compute the blocker graph and the ranking inside the function instead of handing raw issues to the model. A root blocker is an unresolved issue with nothing open behind it. We rank roots by how many open issues sit behind them, break ties by idle time, and attach the owner, so the answer to "what first?" is one name and one issue key.
+The tools compute the blocker graph and the ranking inside the function instead of handing raw issues to the model. A root blocker is an unresolved issue with nothing open behind it. We rank roots by issues freed (open issues whose only remaining blocker is that root, counted over every fetched issue), then by downstream issues traced, then by idle time, and attach the owner, so the answer to "what first?" is one name and one issue key.
 
 The score is `100 - 50*stuck - 30*blocked - 20*duplicates`, rounded, where each factor is the share of open issues affected. Issues with unknown age count as open and are never scored as stuck. It is a heuristic, and `scoreBreakdown` shows what cost the points, to one decimal.
 
@@ -96,7 +96,9 @@ Flow metrics details:
 - Each search reads at most 5 pages of 100 issues, and finished work from the last 84 days. Beyond that results are flagged `partial`. Capped lists return `total`, `returned` and `truncated`, and the panel shows "N of M".
 - `project-health` traces the first 10 blocked issues (least recently updated first). With more, `rankingSubset` is true and the panel says which subset the actions come from.
 - Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". A custom link type with another label (for example "depends on") is not detected.
-- Issues without status history have an unknown age (`null`). They are left out of the stuck count, listed in `unknownAgeCount`, and excluded from cycle-time statistics. They still count as open in the score. If Jira returns only part of a history, the age is flagged `estimated` and is an upper bound.
+- Ages come in three kinds. Complete history (an empty one counts from creation) gives a confirmed age, used for the stuck list and the score. Truncated history gives only an upper bound: `find-stuck-issues` lists those apart as `possiblyStuck` (`maxDays`). Missing history gives no age (`null`). Truncated and missing issues are excluded from cycle-time statistics and still count as open in the score. `historyCoverage` shows the split.
+- Blocker state is resolved once per blocker (embedded status, fetched issues, or a bounded lookup of up to 30) and reused for tracing, the blocked count and frees. A blocker the user cannot see, or that was not looked up, is reported as unverified and not counted as blocking.
+- Cycle time of a reopened issue excludes the time it sat Done. Terminal statuses are matched by name (Done, Closed, Resolved, Completed, Released, Cancelled, Won't do, Rejected) plus the issue's own Done status; a custom name for a reopened issue's earlier Done spell is not recognised. A ticket created straight in Done has no work start and is excluded.
 - Duplicate detection is word overlap, not semantic. A human confirms.
 - Waiting-status detection is by name. Rename your statuses oddly and flow efficiency shifts.
 - `rovo:mcp` is preview. Tools need admin opt-in on each site.
@@ -105,7 +107,7 @@ Flow metrics details:
 
 Judges do not need this. It builds an independent copy of the app under your Atlassian account.
 
-Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24, which is the latest release on npm (`npm view @forge/cli version`). Its bundled schema check (`@forge/manifest` 13.9.1) reports `app.rovo` as an unknown property under `app`, and the `next` and `experimental` releases do not know it either. We keep the block because Atlassian requires `app.rovo` for `rovo:mcp` apps from 2027-01-05. If your deploy rejects it, delete the `app.rovo` block until a CLI release accepts it.
+Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24, which is the latest release on npm (`npm view @forge/cli version`). Its bundled schema check (`@forge/manifest` 13.9.1) reports `app.rovo` as an unknown property under `app`, and the `next` and `experimental` releases do not know it either. We keep the block because Atlassian requires `app.rovo` for `rovo:mcp` apps from 2027-01-05. Keep it, and check Atlassian's Forge changelog for the CLI release that adds it to the schema.
 
 ```
 cd flow-doctor
@@ -118,7 +120,7 @@ forge deploy -e production     # or -e development
 forge install -e production --site yoursite.atlassian.net --product jira
 ```
 
-Your copy has a different app id, so its MCP endpoint is `https://mcp.atlassian.com/forge/<your app id>`, not the one above. The id is the part of `app.id` after `app/`. An admin still has to enable the tools under Connected apps.
+Your copy has a different app id, so its MCP endpoint is `https://mcp.atlassian.com/forge/<your app id>`, not the one above. The id is the part of `app.id` after `app/`. An admin still has to enable the tools: Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turn on each tool you want (they are off until an admin does).
 
 `flow-doctor/scripts/seed-demo.mjs` creates demo issues and links from `fixtures/demo-issues.json` (it needs `JIRA_SITE`, `JIRA_EMAIL`, `JIRA_API_TOKEN`; `--dry-run` prints the calls offline). `age-demo.mjs` moves a few issues one status per day so the demo project builds real history. It needs `JIRA_SITE` (no default), reads the token from the macOS keychain item `jira-api-token`, and its `--dry-run` is authenticated: it still reads the keychain and Jira, and only skips the transitions.
 
