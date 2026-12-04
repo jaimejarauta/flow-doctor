@@ -46,17 +46,17 @@ The blocker walk and the ranking run inside the Forge function, so the model get
 
 The health score is 100 minus a penalty for each share of stuck, blocked and duplicate issues. It is a heuristic, and the breakdown shows what cost the points.
 
-81 offline tests run without a Jira site.
+85 offline tests run without a Jira site.
 
 The delivery estimate is simple. We run the seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is the estimate, and the app labels it as one. It is often 0, because a team with plenty of other work loses nothing while it waits.
 
 
 ### Meeting the technical requirement
-The manifest has `rovo:mcp`, `action`, `function` and `jira:projectPage` modules. The app reads Jira through REST v3 and serves its tools at `mcp.atlassian.com/forge/<app-id>`. It includes the `app.rovo` metadata Atlassian requires from 2027-01-05. The latest Forge CLI does not know that key yet, so its schema check flags it, and `forge lint` passes. We built the app on Forge after 2026-10-27.
+The app is a Forge app with a `rovo:mcp` module, its actions, and a Jira project page. It reads Jira through REST v3. We built it on Forge after 2026-10-27.
 
 
 ### Bonus: Best app with Atlassian MCP
-The seven tools are the product. The project page is a second client of the same functions.
+The same read-only logic powers the Jira page and the assistant tools. One code path gives both the same answer.
 
 `skill.md` is an open-source skill for other agents. It maps questions to tools, gives five playbooks, and says what an agent must tell the user when data is missing or partial.
 
@@ -66,8 +66,6 @@ Blocker apps show chains but give no action and no date. Flow apps forecast but 
 
 
 ### Challenges
-`rovo:mcp` is in preview. A site admin must turn the tools on (Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor), each user needs an app consent entry (open Flow health once), and the client must authorize against the same site.
-
 Issues created through the REST API have no status history, so a daily script moves demo issues forward to build some.
 
 An early version called an issue with no history "28 days stuck". Now such an issue has no age and is left out of the stuck count.
@@ -87,6 +85,8 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 
 ### Limits
 - Read-only.
+- `rovo:mcp` is in preview. A site admin must turn the tools on, each user needs an app consent entry (step 5 below), and the tools are served at `mcp.atlassian.com/forge/<app-id>`.
+- The manifest has the `app.rovo` metadata Atlassian requires from 2027-01-05. The latest Forge CLI does not know that key yet, so its schema check flags it. `forge lint` passes.
 - Each search reads at most 500 issues. Finished work covers the last 84 days.
 - Blockers are links of type Blocks, or any type labelled "is blocked by". Other custom link types are not detected.
 - Ranking traces the first 10 blocked issues.
@@ -101,7 +101,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
 2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
-4. Expected on the Health tab: one action, "Assign an owner to KEY-2" (or "Ask <name> to clear KEY-2" if Jira auto-assigns), freeing KEY-1 and KEY-3; score 80 / 100. The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: resolve KEY-2 and refresh; the blocked count drops to 0 and the score to 100.
+4. Expected on the Health tab: one action, "Assign an owner to KEY-2" (or "Ask <name> to clear KEY-2" if Jira auto-assigns), freeing KEY-1 and KEY-3; score 80 / 100. The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to 0 and the score to 100.
 5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview). A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool. Each user must also have an app consent entry in their Connected apps (id.atlassian.com/manage-profile/apps); without it, calls from a client can fail, so open Flow health once as that user first. Custom agents in Rovo Studio and compatible external MCP clients can then use them. For an external client, run `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`, then `/mcp`, authorize in the browser (select the same site you enabled the tools on), and ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
 6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blocked by issues you can't see". Forecasts need Done issues from the last 84 days.
 

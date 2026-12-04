@@ -114,6 +114,7 @@ How flow metrics are computed:
 - Read-only. One scope: `read:jira-work`. We built no write action because we could not verify how `rovo:mcp` confirms writes.
 - Each search reads at most 5 pages of 100 issues, and finished work from the last 84 days. A capped search is flagged `partial`.
 - The delivery impact is an estimate from one simple model (see above). The 24-hour changes come from link edits in changelogs and from blockers finished in that time. A move into a Blocked status is not detected. `suggestedLinks` reads only the fetched open issues and their descriptions. It misses keys of issues outside that set.
+- When the search for finished issues is cut, the forecast carries `estimated: true` and the small-sample warning. It then uses only the most recent weeks and can look too optimistic.
 - Capped lists return `total`, `returned` and `truncated`, and the panel shows "N of M".
 - `project-health` traces the first 10 blocked issues, least recently updated first. With more, `rankingSubset` is true and the panel says so.
 - Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Other custom types, such as "depends on", are not detected.

@@ -38,11 +38,11 @@ const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}&expan
 const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 
 // No page arrived (timeout or error): the data is unavailable, which is not the same as a healthy project.
-const UNAVAILABLE = (extra = {}) => ({ unavailable: true, partial: true, fetched: 0, message: "Couldn't read issues in time, try again", ...extra });
+const UNAVAILABLE = (extra = {}, error) => ({ unavailable: true, partial: true, fetched: 0, message: /^Jira 429/.test(error ?? '') ? error : "Couldn't read issues in time, try again", ...extra });
 
 export async function stuck({ projectKey: p, days = 7 }) {
-  const { issues, truncated, unavailable } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', Date.now() + BUDGET_MS);
-  if (unavailable) return UNAVAILABLE({ project: p });
+  const { issues, truncated, unavailable, error } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', Date.now() + BUDGET_MS);
+  if (unavailable) return UNAVAILABLE({ project: p }, error);
   const c = capList(stuckReport(issues, nDays(days)), STUCK_LIMIT);
   const maybe = capList(possiblyStuck(issues, nDays(days)), 10);
   // truncated: the list was cut to STUCK_LIMIT; partial: the search itself hit its page cap. Clients must report both.
@@ -72,7 +72,7 @@ async function healthData(p, days) {
   const now = Date.now();
   // description is read only here, to find missing links
   const [o, d] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, undefined, deadline)]);
-  if (o.unavailable) return null;
+  if (o.unavailable) return { failed: o.error };
   let impact = null; // needs finished-issue history; without it the actions carry no date estimate
   if (!d.unavailable) {
     const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
@@ -84,13 +84,13 @@ async function healthData(p, days) {
 
 export async function health({ projectKey: p, days = 7 }) {
   const r = await healthData(p, days);
-  if (!r) return UNAVAILABLE({ score: null, today: [] });
+  if (r.failed !== undefined || !r.h) return UNAVAILABLE({ score: null, today: [] }, r.failed);
   return { fetched: r.o.issues.length, ...r.h, partial: r.o.truncated || r.h.timedOut };
 }
 
 export async function standup({ projectKey: p }) {
   const r = await healthData(p, 7);
-  if (!r) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] });
+  if (!r.h) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] }, r.failed);
   const { h, o, d, now } = r;
   const changes = recentChanges(o.issues, d.unavailable ? [] : d.issues, now);
   const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
