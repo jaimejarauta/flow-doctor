@@ -33,6 +33,8 @@ The same call returns root blockers, stuck issues, possible duplicates and a hea
 
 Blocker apps show chains but give no action and no date. Flow apps forecast but ignore blockers. Rovo lists tickets in a Blocked status but does not find the root. Flow Doctor joins the three: it finds the root blocker, names the owner, and estimates what clearing it does to the delivery date.
 
+**Blocker map.** The **Blocker map** page (Apps menu in Jira) draws the whole blocker web at a glance. Each circle is an issue. Bigger circles free more issues. Purple is a root blocker, orange is blocked, grey is hidden or unchecked, green is done, and loops are red. The top action's root pulses. Hover it and the issues it frees light up. Click any issue to open it. A table view and a text summary sit under the picture. The page is Custom UI, bundled locally with no CDN and no external calls. It shows at most 150 issues and says "Showing N of M" when it cuts. Forge allows one project page per app, so the map lives in the Apps menu and has its own project picker. To rebuild the bundle, run `npm run build` in `flow-doctor/`; the output in `static/map/dist` is committed.
+
 | Tool | Answers |
 |---|---|
 | `project-health(projectKey, days?)` | What do we unblock today, and how healthy is the flow |

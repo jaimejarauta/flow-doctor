@@ -276,6 +276,7 @@ const App = () => {
               <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 20 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
               <Text>History of {plural(h.openCount, 'open issue')}: {h.historyCoverage.complete} complete, {h.historyCoverage.truncated} truncated, {h.historyCoverage.missing} missing. Only complete history counts toward stuck. {h.unverifiedBlockedCount > 0 && `${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
               <UnblockToday h={h} />
+              <Text>See the whole blocker web at a glance: open Apps, then Blocker map.</Text>
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
               <SuggestedLinks data={h} />

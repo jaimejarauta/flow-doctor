@@ -5,12 +5,16 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lint": "forge lint"
+    "lint": "forge lint",
+    "build": "node scripts/build-map.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",
     "@forge/bridge": "^7.4.0",
     "@forge/react": "^12.6.0",
     "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

@@ -123,6 +123,76 @@ export function recentChanges(open, done, now = Date.now(), hours = 24) {
   return { becameBlocked, becameUnblocked };
 }
 
+/**
+ * The blocker web for the map: issues as nodes, "is blocked by" links as edges (from the waiting issue to its blocker).
+ * Built from what was already fetched, so it costs no extra calls. Capped at `cap` nodes: roots first, then the biggest, then the rest.
+ * State: root (nothing open behind it), blocked (a verified open blocker), hidden (only hidden or unchecked blockers, or not fetched), done.
+ */
+export function buildGraph({ open, cache, rootBlockers, now = Date.now(), cap = 150 }) {
+  const byKey = new Map(rootBlockers.map((r) => [r.key, r]));
+  const topKey = rootBlockers[0]?.key;
+  const edges = new Map(); // "from>to" -> edge
+  const keys = new Set();
+  for (const i of open) for (const k of new Set(links(i).map((l) => l.inwardIssue.key))) {
+    keys.add(i.key); keys.add(k);
+    edges.set(`${i.key}>${k}`, { from: i.key, to: k });
+  }
+  // Issues in a loop: strongly connected groups of more than one node.
+  const out = new Map([...keys].map((k) => [k, []]));
+  for (const e of edges.values()) out.get(e.from).push(e.to);
+  const index = new Map(), low = new Map(), onStack = new Set(), stack = [], loop = new Set();
+  let n = 0;
+  const connect = (v) => {
+    index.set(v, n); low.set(v, n++); stack.push(v); onStack.add(v);
+    for (const w of out.get(v)) {
+      if (!index.has(w)) { connect(w); low.set(v, Math.min(low.get(v), low.get(w))); } else if (onStack.has(w)) low.set(v, Math.min(low.get(v), index.get(w)));
+    }
+    if (low.get(v) === index.get(v)) {
+      const group = [];
+      let w;
+      do { w = stack.pop(); onStack.delete(w); group.push(w); } while (w !== v);
+      if (group.length > 1) group.forEach((g) => loop.add(g));
+    }
+  };
+  for (const k of keys) if (!index.has(k)) connect(k);
+  const embedded = new Map(open.flatMap((i) => links(i)).map((l) => [l.inwardIssue.key, l.inwardIssue.fields]));
+  const nodeFor = (k) => {
+    const issue = cache.get(k);
+    const hasIssue = issue != null;
+    const done = hasIssue ? isDone(issue) : embedded.get(k)?.status?.statusCategory?.key === 'done';
+    let state;
+    if (done) state = 'done';
+    else if (!hasIssue) state = 'hidden';
+    else if (openBlockers(issue, cache).length) state = 'blocked';
+    else if (maybeBlockers(issue, cache).length) state = 'hidden';
+    else state = 'root';
+    const r = byKey.get(k);
+    return {
+      key: k, state, loop: loop.has(k), top: k === topKey,
+      summary: hasIssue ? String(issue.fields.summary ?? '').slice(0, 90) : null,
+      owner: hasIssue ? ownerOf(issue) : null,
+      idleDays: hasIssue ? daysInStatus(issue, now) : null,
+      freed: r ? r.frees.length : 0,
+      ...(r ? { frees: r.frees.slice(0, 25) } : {}),
+    };
+  };
+  let nodes = [...keys].map(nodeFor);
+  const degree = new Map();
+  for (const e of edges.values()) for (const k of [e.from, e.to]) degree.set(k, (degree.get(k) ?? 0) + 1);
+  const total = nodes.length;
+  if (nodes.length > cap) {
+    const lit = new Set(byKey.get(topKey)?.frees ?? []);
+    const score = (x) => (x.top ? 1e6 : 0) + (lit.has(x.key) ? 1e5 : 0) + (x.state === 'root' ? 1e4 : 0) + x.freed * 100 + (degree.get(x.key) ?? 0);
+    nodes = nodes.sort((a, b) => score(b) - score(a) || a.key.localeCompare(b.key)).slice(0, cap);
+  }
+  const shown = new Set(nodes.map((x) => x.key));
+  return {
+    nodes,
+    edges: [...edges.values()].filter((e) => shown.has(e.from) && shown.has(e.to)).map((e) => ({ ...e, loop: loop.has(e.from) && loop.has(e.to) })),
+    total, shown: nodes.length,
+  };
+}
+
 const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
 export const TIMEOUT = Symbol('timeout');
 /** Run fn() but stop waiting for it at `deadline` (ms epoch): resolves TIMEOUT instead. The late call is abandoned, its result and any error ignored. */
@@ -355,7 +425,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const scoreBreakdown = Object.fromEntries(Object.entries(lost).map(([k, v]) => [k, +(100 * Math.min(v, 1)).toFixed(1)]));
   const score = Math.round(100 * (1 - Math.min(1, lost.stuck + lost.blocked + lost.duplicates)));
   timedOut ||= Date.now() > deadline;
-  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, suggestedLinks: links3.slice(0, 10), suggestedLinksTotal: links3.length, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
+  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, graph: buildGraph({ open, cache, rootBlockers, now }), suggestedLinks: links3.slice(0, 10), suggestedLinksTotal: links3.length, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */
