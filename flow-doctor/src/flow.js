@@ -2,9 +2,11 @@ import { historyComplete } from './core.js';
 // Flow analytics: cycle-time distribution, flow efficiency, aging WIP, Monte Carlo forecast.
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
-const WAIT = /blocked|wait|hold|backlog|to ?do|pending|review|queue|icebox/i; // name heuristic, no per-site config yet
 // Statuses before work starts: whole names only, so "Ready for review" or "Renewal" are not mistaken for backlog.
-const BACKLOG = /^(backlog|to ?do|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i;
+const BACKLOG = /^(backlog|to ?do|por hacer|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i;
+const WAIT = /blocked|wait|hold|pending|review|queue/i; // name heuristic, no per-site config yet
+// One rule for "not working on it": a waiting-type name or a backlog status. Used for efficiency, the bottleneck and the waiting flag; start detection uses BACKLOG alone.
+const isWaiting = (name) => WAIT.test(name ?? '') || BACKLOG.test(name ?? '');
 // Terminal (finished) statuses by name, plus the issue's own status when it is Done. Time spent there is not work.
 const TERMINAL = /^(done|closed|resolved|completed?|released|cancel+ed|won'?t (do|fix)|rejected)$/i;
 const terminalTest = (issue) => {
@@ -67,12 +69,12 @@ export function cycleStats(done, now = Date.now()) {
       if (!d || isT(t.status)) continue;
       share[t.status] = (share[t.status] ?? 0) + d;
       total += d;
-      if (!WAIT.test(t.status)) active += d;
+      if (!isWaiting(t.status)) active += d;
     }
   }
   cycles.sort((a, b) => a - b);
   const byStatus = Object.entries(share)
-    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: WAIT.test(status) }))
+    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status) }))
     .sort((a, b) => b.days - a.days);
   return {
     sample: cycles.length,
@@ -127,15 +129,18 @@ export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = D
   const weeks = { p50: pw(50), p85: pw(85), p95: pw(95) };
   const unfinished = res.filter((x) => x === Infinity).length;
   const completed = weekly.reduce((a, b) => a + b, 0), nonzeroWeeks = weekly.filter((x) => x > 0).length;
-  return { remaining, trials, dateBasis: 'UTC', sample: { completed, weeks: weekly.length, nonzeroWeeks, small: completed < 8 || nonzeroWeeks < 4 }, weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, horizonWeeks: maxWeeks, beyondHorizonPct: Math.round((100 * unfinished) / trials), capped: weeks.p95 == null };
+  return { remaining, trials, dateBasis: 'UTC', sample: { completed, weeks: weekly.length, nonzeroWeeks, small: completed < 8 || nonzeroWeeks < 4 || weekly.length < 4 }, weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, horizonWeeks: maxWeeks, beyondHorizonPct: Math.round((100 * unfinished) / trials), capped: weeks.p95 == null };
 }
 
 /** History window in weeks: 12, or only the span actually fetched when the fetch was cut off (newest-first). */
-export function throughputWeeks(done, truncated, now = Date.now()) {
+export function throughputWeeks(done, truncated, now = Date.now(), open = []) {
   const cs = done.map(completedAt).filter((c) => c != null);
-  if (!truncated) return 12;
+  // Weeks before the first issue was created are not zero-throughput weeks: the project did not exist yet.
+  const born = [...done, ...open].map((i) => Date.parse(i.fields.created)).filter((t) => !Number.isNaN(t));
+  const sinceBirth = born.length ? Math.floor((now - Math.min(...born)) / (7 * DAY)) : 12;
+  if (!truncated) return Math.max(0, Math.min(12, sinceBirth));
   // A capped fetch with no usable timestamp gives no trustworthy window at all.
-  return cs.length ? Math.min(12, Math.floor((now - Math.min(...cs)) / (7 * DAY))) /* complete weeks only; the cutoff week is dropped */ : 0;
+  return cs.length ? Math.max(0, Math.min(12, sinceBirth, Math.floor((now - Math.min(...cs)) / (7 * DAY)))) /* complete weeks only; the cutoff week is dropped */ : 0;
 }
 
 /**
@@ -145,7 +150,7 @@ export function throughputWeeks(done, truncated, now = Date.now()) {
  */
 export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
   const stats = cycleStats(done, now);
-  const weeks = throughputWeeks(done, doneTruncated, now);
+  const weeks = throughputWeeks(done, doneTruncated, now, open);
   const explicit = remaining != null; // an omitted size is a lower bound when the open search was capped; an explicit one is trusted
   const n = explicit ? remaining : open.length;
   const fc = openTruncated && !explicit

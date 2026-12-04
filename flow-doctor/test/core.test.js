@@ -302,3 +302,56 @@ test('depth limit: a node cut deep is expanded again when a shorter path reaches
     assert.deepEqual(r.rootBlockers.map((x) => x.key), ['DD-6'], `reverse=${reverse}`);
   }
 });
+
+test('link order cannot hide a root: A>B>C>D>X>Y>R plus A>X gives R both ways', async () => {
+  const edges = { A: ['B', 'X'], B: ['C'], C: ['D'], D: ['X'], X: ['Y'], Y: ['R'], R: [] };
+  for (const reverse of [false, true]) {
+    const db = Object.fromEntries(Object.entries(edges).map(([k, v]) => [k, mk(k, `issue ${k}`, { blockedBy: reverse ? [...v].reverse() : v })]));
+    const r = await traceBlockers('A', async (k) => db[k]);
+    assert.deepEqual(r.rootBlockers.map((x) => x.key), ['R'], `reverse=${reverse}`);
+  }
+});
+
+test('an issue with an unverified blocker is not offered as "no open blocker" work', async () => {
+  const bare = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k } });
+  const a = mk('UV-1', 'idle but blocked by something hidden', { changed: '2026-11-01T00:00:00Z' }); a.fields.issuelinks = [bare('UV-9')];
+  const h = await healthReport([a, mk('UV-2', 'plain idle issue', { changed: '2026-11-02T00:00:00Z' })], async () => { throw Object.assign(new Error('x'), { status: 404 }); }, { now });
+  assert.deepEqual(h.today.map((t) => t.issue), ['UV-2']);
+  assert.equal(h.unverifiedBlockedCount, 1);
+});
+
+test('the fetched issue wins over the status embedded in the link, for the count and the trace alike', async () => {
+  const a = mk('FW-1', 'waits', { changed: '2026-11-29T00:00:00Z' });
+  a.fields.issuelinks = [{ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: 'FW-2', fields: { status: { statusCategory: { key: 'indeterminate' } } } } }];
+  const db = { 'FW-2': mk('FW-2', 'actually finished', { done: true }) }; // the link is stale: the issue itself is Done
+  const h = await healthReport([a], async (k) => db[k], { now });
+  assert.deepEqual([h.blockedCount, h.score, h.today.length], [0, 100, 0]);
+});
+
+test('a confirmed idle age outranks an upper-bound age on a tie', async () => {
+  const mkRoot = (key, o) => ({ ...root(key, { changed: '2026-11-25T00:00:00Z' }), ...o });
+  const cut = mkRoot('TB-8', { changelog: { total: 150, histories: [{ created: '2026-11-01T00:00:00Z', items: [{ field: 'status' }] }] } }); // upper bound 30d
+  const sure = mkRoot('TB-9', {}); // confirmed 6d
+  const issues = [mk('TB-1', 'a', { blockedBy: ['TB-8'] }), mk('TB-2', 'b', { blockedBy: ['TB-9'] }), cut, sure];
+  const h = await health(issues);
+  assert.deepEqual(h.rootBlockers.map((r) => r.key), ['TB-9', 'TB-8']);
+});
+
+test('lookups run a few at a time and stop at the deadline, flagged timedOut', async () => {
+  const bare = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k } });
+  const issues = Array.from({ length: 12 }, (_, n) => { const i = mk(`LK-${n}`, `w${n}`, { changed: '2026-11-29T00:00:00Z' }); i.fields.issuelinks = [bare(`EX-${n}`)]; return i; });
+  let live = 0, peak = 0;
+  const get = async (k) => { live++; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 5)); live--; return mk(k, k, { done: true }); };
+  const ok = await healthReport(issues, get, { now });
+  assert.ok(peak > 1 && peak <= 5, `peak ${peak}`);
+  assert.equal(ok.timedOut, false);
+  let calls = 0;
+  const late = await healthReport(issues, async (k) => { calls++; return mk(k, k, { done: true }); }, { now, deadline: Date.now() - 1 });
+  assert.deepEqual([calls, late.timedOut], [0, true]);
+});
+
+test('paginate stops at the deadline and says so', async () => {
+  const pages = { undefined: { issues: [1], nextPageToken: 'a' }, a: { issues: [2], nextPageToken: 'b' }, b: { issues: [3] } };
+  const r = await paginate(async (t) => pages[t], 5, Date.now() - 1);
+  assert.deepEqual([r.issues, r.truncated], [[1], true]);
+});

@@ -29,14 +29,16 @@ export const searchRoute = (jql, fields, { expand, pageToken } = {}) => {
   if (pageToken) q.set('nextPageToken', pageToken);
   return route`/rest/api/3/search/jql?${q}`;
 };
-const search = (jql, fields = FIELDS, expand) => paginate((pageToken) => jira(searchRoute(jql, fields, { expand, pageToken })), MAX_PAGES);
+// One deadline per invocation, set at its start: the Jira UI cuts a resolver call off at 25 s, so we stop at 20 s and return what we have, flagged partial.
+const BUDGET_MS = 20000;
+const search = (jql, fields = FIELDS, expand, deadline) => paginate((pageToken) => jira(searchRoute(jql, fields, { expand, pageToken })), MAX_PAGES, deadline);
 // changelog lets a root blocker report how long it has been idle
 const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}&expand=changelog`);
 
 const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 
 export async function stuck({ projectKey: p, days = 7 }) {
-  const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog');
+  const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', Date.now() + BUDGET_MS);
   const c = capList(stuckReport(issues, nDays(days)), STUCK_LIMIT);
   const maybe = capList(possiblyStuck(issues, nDays(days)), 10);
   // truncated: the list was cut to STUCK_LIMIT; partial: the search itself hit its page cap. Clients must report both.
@@ -50,37 +52,41 @@ export async function blockers({ issueKey: k }) {
 
 export async function similar({ issueKey: k }) {
   const target = await getIssue(issueKey(k));
-  const { issues, truncated } = await search(`project = "${k.split('-')[0]}" AND created >= -90d ORDER BY created DESC`);
+  const { issues, truncated } = await search(`project = "${k.split('-')[0]}" AND created >= -90d ORDER BY created DESC`, FIELDS, undefined, Date.now() + BUDGET_MS);
   const all = similarIssues(target, issues, Infinity);
   const c = capList(all, 5);
   return { issueKey: k, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, matches: c.items };
 }
 
 export async function health({ projectKey: p, days = 7 }) {
-  const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog');
-  return { partial: truncated, fetched: issues.length, ...(await healthReport(issues, getIssue, { minDays: nDays(days) })) };
+  const deadline = Date.now() + BUDGET_MS; // covers the search and the blocker lookups together
+  const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', deadline);
+  const h = await healthReport(issues, getIssue, { minDays: nDays(days), deadline });
+  return { fetched: issues.length, ...h, partial: truncated || h.timedOut };
 }
 
 // Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.
 const F = 'summary,status,created,resolutiondate,statuscategorychangedate';
 // "Done" = status category (works without a Resolution); completion date = Resolution date, else category-change date.
 const DONE_JQL = (p) => `project = "${p}" AND statusCategory = Done AND statusCategoryChangedDate >= -84d ORDER BY statusCategoryChangedDate DESC`;
-const searchDone = (p, expand) => search(DONE_JQL(p), F, expand);
-const searchOpen = (p, expand) => search(`${openJql(p)} ORDER BY created ASC`, F, expand);
+const searchDone = (p, expand, deadline) => search(DONE_JQL(p), F, expand, deadline);
+const searchOpen = (p, expand, deadline) => search(`${openJql(p)} ORDER BY created ASC`, F, expand, deadline);
 
 export async function flow({ projectKey: p }) {
   projectKey(p);
-  const [d, o] = await Promise.all([searchDone(p, 'changelog'), searchOpen(p, 'changelog')]);
+  const deadline = Date.now() + BUDGET_MS;
+  const [d, o] = await Promise.all([searchDone(p, 'changelog', deadline), searchOpen(p, 'changelog', deadline)]);
   return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated }) };
 }
 
 export async function forecastDelivery({ projectKey: p, remaining }) {
   projectKey(p);
-  const d = await searchDone(p);
-  const o = remaining == null ? await searchOpen(p) : null;
+  const deadline = Date.now() + BUDGET_MS;
+  const d = await searchDone(p, undefined, deadline);
+  const o = remaining == null ? await searchOpen(p, undefined, deadline) : null;
   if (remaining != null && !(Number.isInteger(Number(remaining)) && Number(remaining) >= 0)) throw new Error('remaining must be a non-negative integer');
   const n = remaining == null ? o.issues.length : Number(remaining);
-  const weeks = throughputWeeks(d.issues, d.truncated);
+  const weeks = throughputWeeks(d.issues, d.truncated, Date.now(), o?.issues ?? []);
   const fc = o?.truncated ? { remaining: n, error: `Open backlog exceeds ${n} fetched issues: pass "remaining" explicitly` } : forecast(weeklyThroughput(d.issues, weeks), n);
   return { project: p, partial: { done: d.truncated, open: Boolean(o?.truncated) }, ...fc, throughputWeeksUsed: weeks };
 }

@@ -137,7 +137,7 @@ test('a Done issue with no completion timestamp is excluded from cycle stats, no
 test('forecast results carry the throughput weeks actually used', () => {
   const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
   const open = [mk('O-1', 5, [], null, 'To Do')];
-  assert.equal(flowReport(done, open, { now }).forecast.throughputWeeksUsed, 12);
+  assert.equal(flowReport(done, open, { now }).forecast.throughputWeeksUsed, 4); // oldest issue is 30 days old: 4 full weeks, not 12
   assert.equal(flowReport(done, open, { now, doneTruncated: true }).forecast.throughputWeeksUsed, 0);
 });
 
@@ -194,4 +194,21 @@ test('flowReport: an explicit remaining equal to the capped count is trusted; an
 test('flowReport returns the counts it fetched', () => {
   const r = flowReport([], [mk('O-1', 5, [], null, 'To Do')], { now });
   assert.deepEqual([r.partial.doneFetched, r.partial.openFetched], [0, 1]);
+});
+
+test('backlog statuses are waiting, never active: Open -> In Progress -> Open -> In Progress -> Done is not 100% efficient', () => {
+  const i = mk('OP-1', 40, [[30, 'Open', 'In Progress'], [25, 'In Progress', 'Open'], [15, 'Open', 'In Progress'], [10, 'In Progress', 'Done']], 10);
+  const s = cycleStats([i], now);
+  assert.equal(s.flowEfficiencyPct, Math.round((100 * 10) / 20)); // 5 + 5 days active, 10 days back in Open
+  assert.equal(s.byStatus.find((x) => x.status === 'Open').waiting, true);
+  assert.equal(cycleStats([mk('PH-1', 40, [[30, 'Por hacer', 'In Progress'], [20, 'In Progress', 'Por hacer'], [10, 'Por hacer', 'Done']], 10)], now).byStatus.find((x) => x.status === 'Por hacer').waiting, true);
+});
+
+test('forecast window starts at the first created issue, not 12 weeks back', () => {
+  const young = [mk('Y-1', 21, [[15, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3), mk('Y-2', 20, [[10, 'To Do', 'In Progress'], [9, 'In Progress', 'Done']], 9)];
+  const r = flowReport(young, [mk('O-1', 5, [], null, 'To Do')], { now });
+  assert.equal(r.forecast.throughputWeeksUsed, 3);
+  assert.equal(r.forecast.sample.weeks, 3); // no phantom zero weeks before the project existed
+  assert.equal(r.forecast.sample.small, true);
+  assert.equal(flowReport(young, [mk('O-0', 400, [], null, 'To Do')], { now }).forecast.throughputWeeksUsed, 12);
 });
