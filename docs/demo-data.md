@@ -3,7 +3,7 @@
 The demo site needs history: status changes over several weeks. REST-created issues get today's date and no status history, so we build it two ways.
 
 ## Daily aging
-`flow-doctor/scripts/seed-demo.mjs` creates the issues and links from `fixtures/demo-issues.json` (`--dry-run` prints the calls). `flow-doctor/scripts/age-demo.mjs` then moves two to four unlinked issues one status forward per calendar day, once per day. `seed-demo.mjs` takes `JIRA_SITE`, `JIRA_EMAIL` and `JIRA_API_TOKEN` from the environment. `age-demo.mjs` takes the token and email from the macOS keychain item `jira-api-token` and defaults `JIRA_SITE` to the author's site, so set it. The longer the script runs before recording, the more cycle-time and throughput data the forecast has.
+`flow-doctor/scripts/seed-demo.mjs` creates the issues and links from `fixtures/demo-issues.json` (`--dry-run` prints the calls). `flow-doctor/scripts/age-demo.mjs` then moves two to four unlinked issues one status forward per calendar day, once per day. `seed-demo.mjs` takes `JIRA_SITE`, `JIRA_EMAIL` and `JIRA_API_TOKEN` from the environment. `age-demo.mjs` takes the token and email from the macOS keychain item `jira-api-token` and requires `JIRA_SITE`; its `--dry-run` is authenticated (it reads the keychain and Jira) and skips only the transitions. The longer the script runs before recording, the more cycle-time and throughput data the forecast has.
 
 ## Backdated import (optional)
 A CSV import can backdate Created and Resolved.
