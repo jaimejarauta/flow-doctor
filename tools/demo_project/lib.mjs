@@ -57,6 +57,12 @@ export async function moveTo(jc, key, name) {
 }
 
 /** "blocker blocks blocked", on POST /issueLink Jira shows the inwardIssue as "blocks" the outwardIssue (checked on NOVA-20). */
+/**
+ * Blockers of an issue, read the way Jira returns them on a GET: on the waiting issue, a link with `inwardIssue` and type.inward "is blocked by"
+ * means inwardIssue is the blocker. Returns [[blockerKey, linkId], ...]. The live runs and the dry run both use this.
+ */
+export const blockersOf = (issuelinks) => (issuelinks ?? []).filter((l) => l.type?.name === 'Blocks' && l.inwardIssue).map((l) => [l.inwardIssue.key, l.id]);
+
 export const linkBlocks = (jc, blocker, blocked) =>
   jc.call('POST', '/issueLink', { type: { name: 'Blocks' }, inwardIssue: { key: blocker }, outwardIssue: { key: blocked } });
 

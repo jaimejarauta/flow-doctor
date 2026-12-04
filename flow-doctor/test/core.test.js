@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGraph, suggestedLinks, recentChanges, stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
+import { standupBrief, buildGraph, suggestedLinks, recentChanges, stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const mk = (key, summary, o = {}) => ({ key, fields: { summary, created: '2026-11-01T00:00:00Z', status: { name: o.status ?? 'In Progress', statusCategory: { key: o.done ? 'done' : 'indeterminate' } }, assignee: o.assignee, issuelinks: (o.blockedBy ?? []).map((k) => ({ type: { inward: 'is blocked by' }, inwardIssue: { key: k } })) }, changelog: o.changed ? { histories: [{ created: o.changed, items: [{ field: 'status' }] }] } : undefined });
@@ -225,10 +225,10 @@ test('a dependency loop reports cycle with blocked issues but no action', async 
   assert.deepEqual([h.blockedCount, h.cycle, h.today.length], [2, true, 0]);
 });
 
-test('ranking from a subset says so', async () => {
+test('ranking covers every fetched blocked issue, even when fewer are traced', async () => {
   const issues = [root('S-9'), ...Array.from({ length: 4 }, (_, n) => mk(`S-${n}`, `w${n}`, { blockedBy: ['S-9'] }))];
   const h = await health(issues, { traceLimit: 2 });
-  assert.deepEqual([h.blockedCount, h.blockedTraced, h.rankingSubset], [4, 2, true]);
+  assert.deepEqual([h.blockedCount, h.blockedTraced, h.rankingSubset], [4, 4, false]);
   assert.equal((await health(issues)).rankingSubset, false);
 });
 
@@ -383,7 +383,7 @@ test('trace slots go to issues still blocked after verification: first 10 blocke
   assert.deepEqual([h.blockedTraced, h.rankingSubset], [1, false]);
   const many = Array.from({ length: 12 }, (_, n) => { const i = mk(`M-${n}`, `w${n}`, { changed: '2026-11-29T00:00:00Z' }); i.fields.issuelinks = [bare('R-1')]; return i; });
   const m = await healthReport(many, async (k) => db[k], { now, traceLimit: 10 });
-  assert.deepEqual([m.blockedCount, m.blockedTraced, m.rankingSubset], [12, 10, true]);
+  assert.deepEqual([m.blockedCount, m.blockedTraced, m.rankingSubset], [12, 12, false]);
 });
 
 test('hidden blockers never read as "open" in the action text, and are exposed as waitingOnHidden', async () => {
@@ -422,12 +422,17 @@ test('healthReport: one wide trace cannot starve the other eight', async () => {
   assert.equal(h.rootBlockers.length, 48);
   for (let i = 2; i <= 9; i++) assert.ok(h.rootBlockers.some((r) => r.key === `R-${i}`));
 });
-test('healthReport: an issue is traced only if its start node was visited; the rest set rankingSubset', async () => {
-  const db = nine();
-  const h = await healthReport(Object.values(db), async (k) => db[k], { now, nodeBudget: 5 });
-  assert.equal(h.blockedTraced, 5);
-  assert.equal(h.blockedCount, 9);
-  assert.equal(h.rankingSubset, true);
+test('healthReport: a chain that was never fetched sets rankingSubset', async () => {
+  // Nine issues wait on a middle issue that waits on a root. Only the middle issues are looked up, so the roots are unknown unless a trace fetches them.
+  const db = {};
+  for (let i = 1; i <= 9; i++) { db[`SS-${i}`] = mk(`SS-${i}`, `waiting ${i}`, { blockedBy: [`MM-${i}`] }); db[`MM-${i}`] = mk(`MM-${i}`, `middle ${i}`, { blockedBy: [`RR-${i}`] }); db[`RR-${i}`] = mk(`RR-${i}`, `root ${i}`); }
+  const open = Object.values(db).filter((i) => i.key.startsWith('SS-'));
+  const full = await healthReport(open, async (k) => db[k], { now });
+  assert.deepEqual([full.blockedTraced, full.rankingSubset], [9, false]);
+  const cut = await healthReport(open, async (k) => db[k], { now, nodeBudget: 5 });
+  assert.equal(cut.blockedCount, 9);
+  assert.ok(cut.blockedTraced < 9);
+  assert.equal(cut.rankingSubset, true);
 });
 
 const linkLog = (created, toString, fromString) => ({ created, items: [{ field: 'Link', toString, fromString }] });
@@ -441,23 +446,56 @@ test('health: impact, cost of delay and the spoken line for the top action', asy
   const h = await healthReport(Object.values(db), async (k) => db[k], { now, impact: (f, hold) => { calls.push([f, hold]); return 14; } });
   const t = h.today[0];
   assert.deepEqual(calls, [[2, 10]]);
-  assert.equal(t.issueDaysWaiting, 11 + 30); // XX-1 since the link was added, XX-2 since creation (complete history)
+  assert.equal(t.issueDaysWaiting, 11); // XX-1 since its link was added; XX-2 has no link event, so its wait is unknown, not time since creation
   assert.equal(t.deliveryImpactDays, 14);
-  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer (estimate). It has held up work for about 41 issue-days.');
+  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer (estimate). It has held up work for at least 11 issue-days (the wait is unknown for 1 of 2 issues).');
   assert.match(t.deliveryImpactCaveat, /^Estimate:/);
   const none = await healthReport(Object.values(db), async (k) => db[k], { now });
   assert.equal(none.today[0].deliveryImpactDays, null);
   assert.match(none.today[0].deliveryImpactCaveat, /No date estimate/);
 });
 test('health: equal roots are ranked by issue-days waiting before idle time', async () => {
+  const waiting = (key, blocker, linked) => ({ ...mk(key, key, { blockedBy: [blocker] }), changelog: { histories: [linkLog(linked, `This issue is blocked by ${blocker}`)] } });
   const db = {
     'RR-1': mk('RR-1', 'old blocker', { changed: '2026-11-01T00:00:00Z' }),
     'RR-2': mk('RR-2', 'newer blocker', { changed: '2026-11-26T00:00:00Z' }),
-    'XX-1': { ...mk('XX-1', 'fresh', { blockedBy: ['RR-1'], changed: '2026-11-29T00:00:00Z' }), fields: { ...mk('XX-1', 'fresh', { blockedBy: ['RR-1'] }).fields, created: '2026-11-29T00:00:00Z' } },
-    'XX-2': mk('XX-2', 'waiting', { blockedBy: ['RR-2'], changed: '2026-11-05T00:00:00Z' }),
+    'XX-1': waiting('XX-1', 'RR-1', '2026-11-29T00:00:00Z'), // waited 2 days
+    'XX-2': waiting('XX-2', 'RR-2', '2026-11-05T00:00:00Z'), // waited 26 days
   };
   const h = await healthReport(Object.values(db), async (k) => db[k], { now });
-  assert.deepEqual(h.rootBlockers.map((r) => r.key), ['RR-2', 'RR-1']);
+  assert.deepEqual(h.rootBlockers.map((r) => [r.key, r.issueDaysWaiting]), [['RR-2', 26], ['RR-1', 2]]);
+});
+test('issue-days: counted from the latest unbroken link, indirect waits from their own chain link, unknown otherwise', async () => {
+  const day = (n) => new Date(now - n * 86400000).toISOString();
+  const withLog = (key, blockers, ...hist) => ({ ...mk(key, key, { blockedBy: blockers }), changelog: { histories: hist } });
+  const db = {
+    'RT-1': mk('RT-1', 'root'),
+    'MD-1': withLog('MD-1', ['RT-1'], linkLog(day(30), 'This issue is blocked by RT-1'), linkLog(day(20), null, 'This issue is blocked by RT-1'), linkLog(day(5), 'This issue is blocked by RT-1')),
+    'LW-1': withLog('LW-1', ['MD-1'], linkLog(day(12), 'This issue is blocked by MD-1')),
+    'NO-1': mk('NO-1', 'no link event', { blockedBy: ['MD-1'] }),
+  };
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now });
+  const r = h.rootBlockers.find((x) => x.key === 'RT-1');
+  assert.deepEqual([r.issueDaysWaiting, r.issueDaysKnown, r.blocks.length], [5 + 12, 2, 3]);
+});
+test('union ranking: the first action is found whichever traces ran first (shared older approvals, separate newer approval)', async () => {
+  const db = { 'AP-1': mk('AP-1', 'approval one'), 'AP-2': mk('AP-2', 'approval two'), 'AP-3': mk('AP-3', 'approval three') };
+  for (let i = 1; i <= 10; i++) db[`PY-${i}`] = mk(`PY-${i}`, `older ${i}`, { blockedBy: ['AP-1', 'AP-2'] });
+  for (let i = 11; i <= 30; i++) db[`PY-${i}`] = mk(`PY-${i}`, `newer ${i}`, { blockedBy: ['AP-3'] });
+  const open = Object.values(db).filter((i) => i.key.startsWith('PY-'));
+  const h = await healthReport(open, async (k) => db[k], { now });
+  assert.deepEqual([h.today[0].issue, h.rootBlockers[0].frees.length, h.rootBlockers[0].blocks.length], ['AP-3', 20, 20]);
+  assert.deepEqual([h.blockedTraced, h.rankingSubset], [30, false]);
+});
+test('delivery impact: no estimate when the blocker is new or the finished-issue search was cut, and the note says why', async () => {
+  const db = { 'RR-1': mk('RR-1', 'root', { changed: '2026-11-29T00:00:00Z' }), 'XX-1': mk('XX-1', 'x', { blockedBy: ['RR-1'] }) };
+  const impact = () => 21;
+  const fresh = await healthReport(Object.values(db), async (k) => db[k], { now, impact });
+  assert.deepEqual([fresh.today[0].deliveryImpactDays, fresh.today[0].deliveryImpactCaveat], [null, 'No date estimate: this blocker has not been stuck for a week yet.']);
+  db['RR-1'] = mk('RR-1', 'root', { changed: '2026-11-01T00:00:00Z' });
+  const cut = await healthReport(Object.values(db), async (k) => db[k], { now, impact, impactWhy: 'the finished-issue search was cut' });
+  assert.deepEqual([cut.today[0].deliveryImpactDays, cut.today[0].deliveryImpactCaveat], [null, 'No date estimate: the finished-issue search was cut.']);
+  assert.match(cut.today[0].line, /^Fix RR-1 today\. It frees 1 issue\. Nobody owns it\.$/); // no "closer" claim
 });
 test('suggestedLinks: unlinked mentions, "blocked by" text, ADF descriptions, unknown keys ignored', () => {
   const adf = (t) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
@@ -467,10 +505,12 @@ test('suggestedLinks: unlinked mentions, "blocked by" text, ADF descriptions, un
     { ...mk('AA-3', 'Report'), fields: { ...mk('AA-3', 'Report').fields, description: adf('Waiting on AA-2 before we can start') } },
     mk('AA-4', 'See CVE-2024-1234 and AA-9'),
     mk('AA-5', 'Linked already AA-2', { blockedBy: ['AA-2'] }),
+    mk('AA-6', 'Was blocked, but no longer blocked by AA-2'),
   ];
   const r = suggestedLinks(issues);
-  assert.deepEqual(r.map((x) => [x.issue, x.mentions, x.kind]), [['AA-3', 'AA-2', 'blocked-by'], ['AA-1', 'AA-2', 'mentions']]);
+  assert.deepEqual(r.map((x) => [x.issue, x.mentions, x.kind]), [['AA-3', 'AA-2', 'blocked-by'], ['AA-1', 'AA-2', 'mentions'], ['AA-6', 'AA-2', 'mentions']]);
   assert.equal(r[1].message, 'AA-1 mentions AA-2, but they are not linked');
+  assert.equal(r[0].message, 'AA-3 mentions AA-2, but they are not linked'); // neutral wording for every kind
 });
 test('recentChanges: link added or removed and blockers finished in the last 24 hours', () => {
   const h = (n) => new Date(now - n * 3600000).toISOString();
@@ -479,6 +519,7 @@ test('recentChanges: link added or removed and blockers finished in the last 24 
     withLog('XX-1', linkLog(h(2), 'This issue is blocked by RR-1')),
     withLog('XX-2', linkLog(h(3), null, 'This issue is blocked by RR-2')),
     withLog('XX-3', linkLog(h(120), 'This issue is blocked by RR-3')),
+    { ...mk('XX-5', 'XX-5', { blockedBy: ['RR-7'] }), changelog: { histories: [linkLog(h(4), null, 'This issue is blocked by RR-6')] } }, // one link removed, another remains
     mk('XX-4', 'waits on a finished blocker', { blockedBy: ['DD-9'] }),
   ];
   const done = [{ key: 'DD-9', fields: { summary: 'd', resolutiondate: h(1), status: { statusCategory: { key: 'done' } } } }];
@@ -486,6 +527,7 @@ test('recentChanges: link added or removed and blockers finished in the last 24 
   assert.deepEqual(c.becameBlocked, [{ issue: 'XX-1', by: 'RR-1' }]);
   assert.deepEqual(c.becameUnblocked.map((x) => x.issue), ['XX-2', 'XX-4']);
   assert.equal(c.becameUnblocked[1].reason, 'DD-9 was finished');
+  assert.deepEqual(c.stillBlocked.map((x) => [x.issue, x.reason]), [['XX-5', 'its link to RR-6 was removed, but it still waits on RR-7']]);
 });
 
 test('healthReport: shared approvals are walked once, so the root that frees 20 still wins', async () => {
@@ -500,7 +542,7 @@ test('healthReport: shared approvals are walked once, so the root that frees 20 
     assert.equal(h.rootBlockers[0].key, 'AP-6');
     assert.equal(h.rootBlockers[0].frees.length, 20);
     assert.equal(h.today[0].issue, 'AP-6');
-    assert.equal(h.blockedTraced, 10);
+    assert.equal(h.blockedTraced, 30);
   }
 });
 test('traceBlockers: a shared memo spends no budget on a subtree it already walked', async () => {
@@ -567,4 +609,18 @@ test('map layout: deterministic, inside the box, blockers nearer the centre than
   for (const p of a.values()) assert.ok(p.x >= 0 && p.x <= 900 && p.y >= 0 && p.y <= 560 && Number.isFinite(p.x + p.y));
   const dist = (k) => Math.hypot(a.get(k).x - 450, a.get(k).y - 280);
   assert.ok(dist('RT-1') < dist('BL-3'));
+});
+
+test('standupBrief: never says "nothing" when something could not be checked, and names issue keys', () => {
+  const none = { becameBlocked: [], becameUnblocked: [], stillBlocked: [] };
+  const clean = { today: [], stuck: [], unverifiedBlockedCount: 0, unverifiedBlocked: [], restrictedBlockers: [], partial: false };
+  assert.deepEqual(standupBrief(clean, none), ['Nothing needs unblocking today.', 'No issue became blocked or unblocked in the last 24 hours.']);
+  const gaps = standupBrief({ ...clean, unverifiedBlockedCount: 2, unverifiedBlocked: ['PQ-1', 'PQ-2'], restrictedBlockers: ['ZZ-9'], partial: true }, none, { changesChecked: false });
+  assert.ok(!gaps.some((l) => /^Nothing needs|^No issue became/.test(l)));
+  assert.deepEqual(gaps.slice(0, 2), ['No action is clear from what we could read.', 'We saw no change in the last 24 hours in what we could read.']);
+  assert.ok(gaps.includes('2 issues (PQ-1, PQ-2) wait on blockers we could not check.'));
+  assert.ok(gaps.includes('ZZ-9 is hidden by your permissions.'));
+  assert.ok(gaps.includes('We could not check which blockers finished in the last 24 hours.'));
+  const moved = standupBrief(clean, { becameBlocked: [{ issue: 'AA-1', by: 'BB-2' }], becameUnblocked: [{ issue: 'AA-3', reason: 'BB-4 was finished' }], stillBlocked: [{ issue: 'AA-5', reason: 'its link to BB-6 was removed, but it still waits on BB-7' }] });
+  assert.deepEqual(moved.slice(1), ['AA-1 became blocked by BB-2 in the last 24 hours.', 'AA-3 was unblocked in the last 24 hours: BB-4 was finished.', 'AA-5 changed in the last 24 hours: its link to BB-6 was removed, but it still waits on BB-7.']);
 });

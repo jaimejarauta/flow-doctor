@@ -138,8 +138,9 @@ export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = D
  * The team can only finish what is workable, so when it has plenty of other work the date does not move.
  */
 export function unblockImpact(weekly, remaining, freed, holdDays, { trials = 2000, seed = 42, maxWeeks = 104 } = {}) {
-  if (!weekly.some((x) => x > 0) || !(remaining > 0) || !(freed > 0) || holdDays == null) return null;
-  const holdWeeks = Math.max(1, Math.ceil(holdDays / 7));
+  // A blocker stuck under a week gives no honest estimate: the model counts whole weeks, and rounding up would invent savings.
+  if (!weekly.some((x) => x > 0) || !(remaining > 0) || !(freed > 0) || holdDays == null || holdDays < 7) return null;
+  const holdWeeks = Math.floor(holdDays / 7);
   const p85 = (hold) => {
     const res = [];
     for (let t = 0; t < trials; t++) {

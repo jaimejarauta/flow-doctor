@@ -1,29 +1,27 @@
 # Flow Doctor
 
-Fix D-6 today. It frees 2 issues, Ana owns it, and clearing it brings the delivery date about a week closer.
+Assign an owner to the security review (D-6) today. It frees 2 issues. By our estimate, clearing it brings the delivery date about a week closer.
 
-That is the kind of answer Flow Doctor gives a Jira team. It is a Forge app, built for AI assistants. It runs as seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or any MCP client. It also has a **Flow health** project page for people who do not use an agent. It runs as the signed-in user inside Atlassian, with no API tokens, and no data leaves Atlassian.
+That is the answer Flow Doctor gives a Jira team: who to ask, and what moves next. It is a Forge app built for AI assistants. It runs as seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or any MCP client. It also has a **Flow health** project page for people who do not use an agent. It runs as the signed-in user inside Atlassian, with no API tokens. The app sends nothing outside Atlassian. An MCP client you connect receives the results it asks for.
 
 The page looks like Jira. It uses UI Kit components and Atlassian design tokens, with status in lozenges and data in plain tables.
 
 ## What you get
 
-Terms used below. An issue is a Jira ticket. A root blocker is an open issue that others wait on and that waits on nothing open itself. A root blocker frees an issue when that issue has no other open blocker.
-
 Ask `project-health` and the first thing back is up to three actions. Each has an owner, a reason and the issues it frees:
 
 ```
-1. Fix D-6 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date
-   about 1 week closer (estimate). It has held up work for about 60 issue-days.
-2. Fix D-13 today. It frees 1 issue. Nobody owns it. It has held up work for about 19 issue-days.
+1. Fix D-6 today. It frees 2 issues. Nobody owns it. Clearing it brings the delivery date
+   about 1 week closer (estimate). It has held up work for about 41 issue-days.
+2. Fix D-13 today. It frees 1 issue. Ana owns it. It has held up work for about 19 issue-days.
 ```
 
 This output is illustrative: made-up owners and ages. The JSON carries the same facts as fields: `unblocks`, `downstream`, `issueDaysWaiting`, `deliveryImpactDays` and `deliveryImpactCaveat`.
 
-Two numbers need a plain explanation.
+Two numbers come with a plain rule.
 
-- **Issue-days waiting** is the sum, over the issues behind a blocker, of the days each has waited. We read it from the changelog where we can. It breaks ties between blockers.
-- **Delivery impact** is an estimate. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is the number of days sooner the 85% date comes. It is often 0, because a team with plenty of other work loses nothing while it waits. It needs finished issues from the last 12 weeks and a confirmed idle time. Without them it is `null`.
+- **Issue-days waiting.** An issue "frees" when the blocker is its only open blocker. For each issue behind a blocker we count the days since its link to the blocker chain was added. The changelog gives that date. With no link event, the wait is unknown and the line says so. This number breaks ties between blockers.
+- **Delivery impact.** It is an estimate in whole weeks. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is how much sooner the 85% date comes. It is often 0, because a team with other work loses nothing while it waits. There is no estimate (`null`, with the reason) when the blocker has been stuck under a week, when its idle time is unknown, or when the finished-issue search was cut.
 
 The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost. It also returns `suggestedLinks`: open issues whose summary or description names another open issue with no link between them, such as "D-12 mentions D-4, but they are not linked".
 
@@ -31,7 +29,7 @@ The same call returns root blockers, stuck issues, possible duplicates and a hea
 
 ## How it differs
 
-Blocker apps show chains but give no action and no date. Flow apps forecast but ignore blockers. Rovo lists tickets in a Blocked status but does not find the root. Flow Doctor joins the three: it finds the root blocker, names the owner, and estimates what clearing it does to the delivery date.
+Many tools draw blocker chains, and many forecast delivery. We join the two. From the chain we pick one root blocker, name its owner, and estimate what clearing it does to the delivery date.
 
 **Blocker map.** The **Blocker map** page (Apps menu in Jira) draws the whole blocker web at a glance. Each circle is an issue. Bigger circles free more issues. Purple is a root blocker, orange is blocked, grey is hidden or unchecked, green is done, and loops are red. The top action's root pulses. Hover it and the issues it frees light up. Click any issue to open it. A table view and a text summary sit under the picture. The page is Custom UI, bundled locally with no CDN and no external calls. It shows at most 150 issues and says "Showing N of M" when it cuts. Forge allows one project page per app, so the map lives in the Apps menu and has its own project picker. To rebuild the bundle, run `npm run build` in `flow-doctor/`; the output in `static/map/dist` is committed.
 
@@ -51,15 +49,15 @@ Use the install link in the Devpost entry. You need a Jira Cloud site where you 
 
 1. Install the app on the site.
 2. Open a project and choose **Flow health** in the project tabs. In new Jira navigation, click **+** at the end of the tabs, then **Flow health**.
-3. To use the tools from an agent, a site admin opens Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turns on each tool. The tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client. The panel needs none of this. `rovo:mcp` is in preview.
+3. Optional: use the tools from an agent. The panel needs none of this, and `rovo:mcp` is in preview. Follow the steps below.
 
-Custom agents in Rovo Studio and compatible external MCP clients can then use the tools. For an external client, run this with the install link's endpoint:
+Agent setup:
 
-```
-claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f
-```
-
-Then run `/mcp` and authorize in the browser. Select the same site you enabled the tools on. Ask: "Give me a health check of <KEY> and tell me what to unblock first."
+1. A site admin opens Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turns on each tool. They are off until then.
+2. Each user opens **Flow health** once. Atlassian needs an app consent entry for the user (see https://id.atlassian.com/manage-profile/apps). Without it, calls from a client can fail.
+3. Custom agents in Rovo Studio can now use the tools. For an external MCP client, run `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`.
+4. Run `/mcp` and authorize in the browser. Pick the same site you enabled the tools on.
+5. Ask: "Give me a health check of <KEY> and tell me what to unblock first."
 
 ### Two-minute check on a new project
 

@@ -5,7 +5,7 @@
 // Optional: CROSS_PROJECT (default DEMO) = project whose oldest open issue becomes the cross-project blocker;
 //           NOVA_USERS="aisha=<accountId>,priya=<accountId>" assigns personas to real users (default: everyone is the token's user).
 import { SPEC, PROJECT, SEED_LABEL, PIN_LABEL, CROSS, PERSONAS, analyze } from './nova-data.mjs';
-import { connect, adf, ladder, moveTo, linkBlocks, die } from './lib.mjs';
+import { blockersOf, connect, adf, ladder, moveTo, linkBlocks, die } from './lib.mjs';
 
 const dry = process.argv.includes('--dry-run');
 const RUNG_OF = { todo: 'To Do', doing: 'In Progress', review: 'In Review', done: 'Done' };
@@ -89,7 +89,7 @@ if (SPEC.some((s) => s.blockedBy.includes(CROSS))) {
 }
 const have = new Set();
 for (const it of await jc.search(`project = ${PROJECT} AND labels = ${SEED_LABEL}`, ['issuelinks']))
-  for (const l of it.fields.issuelinks) if (l.type.name === 'Blocks' && l.outwardIssue) have.add(`${l.outwardIssue.key}>${it.key}`); // outwardIssue = blocker, as created below
+  for (const [blocker] of blockersOf(it.fields.issuelinks)) have.add(`${blocker}>${it.key}`); // on a GET, inwardIssue is the blocker
 let linked = 0;
 for (const s of SPEC) for (const b of s.blockedBy) {
   const blocker = b === CROSS ? cross : keys.get(b);
