@@ -23,8 +23,8 @@ Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). The
 | When will it be done? | `forecast-delivery(projectKey, remaining?)` |
 
 ## Stand-up: what do we unblock today
-1. `project-health(projectKey="PAY")`. Read `today` first: up to three actions, each with `assignee`, `action`, `why` and `unblocks`. Report them in order, with the issue key and owner. Do not reorder them; they are already ranked by issues freed, then idle time.
-2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points.
+1. `project-health(projectKey="PAY")`. Read `today` first: zero to three actions, each with `assignee`, `action`, `why`, `unblocks` and `downstream`. If `today` is empty and `blockedCount` is above 0, report that: with `cycle: true` the blocked issues wait on each other in a loop and a person has to break a link. Report them in order, with the issue key and owner. Do not reorder them; they are ranked by issues freed, then downstream issues, then idle time. `unblocks` are the issues that become unblocked once that issue is cleared. `downstream` also lists issues further down the chain or with other open blockers: do not say those are freed.
+2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points. The score is rounded and the terms are approximate.
 3. For one action that needs detail, call `trace-blockers(issueKey=<an issue it unblocks>)`.
 Use `days=3` for a fast team.
 
@@ -33,8 +33,8 @@ Use `days=3` for a fast team.
 2. `cycle: true` means a dependency loop. Name the issues in it and say a person has to break it.
 
 ## Delivery confidence
-1. `flow-metrics(projectKey="PAY")`: `cycleDays`, `flowEfficiencyPct`, `bottleneck`, and `aging` (past the historical median is `watch`, past p85 is `overdue`).
-2. `forecast-delivery(projectKey="PAY", remaining=N)`; omit `remaining` to count all open issues. Quote `confidence.p85` as the planning date, call p50 optimistic and p95 conservative. Say it assumes throughput like the last 12 weeks and fixed scope. Then name the bottleneck and the overdue items as the levers.
+1. `flow-metrics(projectKey="PAY")`: `cycleDays` (Done issues with no completion date are skipped and counted in `excludedNoCompletion`), `flowEfficiencyPct`, `bottleneck`, and `aging` (past the historical median is `watch`, past p85 is `overdue`).
+2. `forecast-delivery(projectKey="PAY", remaining=N)`; omit `remaining` to count all open issues. Quote `confidence.p85` as the planning date, call p50 optimistic and p95 conservative. Say: if throughput stays like the last `throughputWeeksUsed` weeks and scope stays fixed, the work is done by that date in 85% of simulated runs. Use `throughputWeeksUsed`, not 12: a capped search shortens it. Then name the bottleneck and the overdue items as the levers.
 
 ## Duplicates
 1. `find-similar-issues(issueKey="PAY-456")`. Suggest linking only when `score >= 0.5`, showing both keys and summaries. Below that, say there is no strong duplicate.
@@ -44,9 +44,11 @@ Use `days=3` for a fast team.
 ## Caveats to relay
 - Lists are capped. When `truncated` is true, say "showing `returned` of `total`", never that the list is complete.
 - `partial: true` means the search hit its 500-issue cap: counts are lower bounds.
+- `rankingSubset: true` means `today` and `rootBlockers` come from the first `blockedTraced` of `blockedCount` blocked issues. Say so.
 - `traceTruncated`, `truncated` or `restricted` means a chain is incomplete, or contains issues the user cannot see. Say so and do not guess the missing issues.
-- `estimated: true` means the issue has no usable status history: its age is unknown, not a measured number of days. `project-health` leaves those issues out of the stuck count and reports `unknownAgeCount`.
-- `error` on a forecast means there is no history to forecast from. Relay it. A date after `horizonWeeks` is null, so say "beyond two years".
+- `days` or `idleDays` of `null` means the age is unknown (no status history returned): say "unknown", never a number. `estimated: true` with a number means Jira returned only part of the history, so the age is an upper bound. `project-health` leaves both kinds out of the stuck count and reports `unknownAgeCount`; `find-stuck-issues` skips unknown ages and reports `unknownAgeCount`.
+- Blockers are links of type Blocks or any type labelled "is blocked by". A custom type with another label is not seen.
+- `error` on a forecast: relay its text as written. It can mean no completed issues, less than one full week of history, or an open backlog larger than the fetch (then pass `remaining`). A date after `horizonWeeks` is null, so say "beyond two years".
 - New projects have no history, so stuck lists and forecasts are empty. Say that instead of reporting a healthy project.
 
 ## Rules

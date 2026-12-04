@@ -71,7 +71,7 @@ modules:
       actionVerb: GET
       description: >
         Use when asked what to unblock today. Returns up to three actions
-        (owner, reason, issues freed), root blockers ranked by issues blocked,
+        (owner, reason, issues freed), root blockers ranked by issues freed,
         a 0-100 flow score with its breakdown, stuck issues and duplicate
         suspects. For delivery dates use forecast-delivery.
       inputs:
@@ -105,8 +105,8 @@ modules:
       actionVerb: GET
       description: >
         Use when asked when work will be done: Monte Carlo forecast from weekly
-        throughput giving 50/85/95% completion dates for N remaining issues
-        (default: open backlog), with beyond-horizon and partial flags.
+        throughput giving dates reached in 50/85/95% of runs for N remaining
+        issues (default: open backlog), with beyond-horizon and partial flags.
       inputs:
         projectKey:
           title: Project key
