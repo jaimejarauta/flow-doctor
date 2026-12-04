@@ -3,7 +3,7 @@
 (gitignored). You log in by hand; this script never sees or stores a password. It closes the window once Jira answers
 as a signed-in user, then tools/record_jira.py reuses the profile without a window.
 
-Run from the repo root:  uv run --with playwright python tools/login_profile.py
+Run from the repo root:  uv run --with playwright python tools/login_profile.py <site> [more sites]   (site: yoursite.atlassian.net)
 Log in with email and password: Google sign-in refuses automated browsers. Closing the window cancels.
 """
 import sys, time

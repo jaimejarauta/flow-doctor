@@ -9,10 +9,12 @@ const { JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN } = process.env;
 const dry = process.argv.includes('--dry-run');
 const fx = JSON.parse(readFileSync(new URL('../fixtures/demo-issues.json', import.meta.url)));
 if (!dry && !(JIRA_SITE && JIRA_EMAIL && JIRA_API_TOKEN)) { console.error('Set JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN'); process.exit(1); }
+// Credentials are sent to this host: require a bare Atlassian Cloud host before building the auth header.
+if (!dry && !/^[a-z0-9][a-z0-9-]*\.atlassian\.net$/i.test(JIRA_SITE)) { console.error('JIRA_SITE must be a bare host like yoursite.atlassian.net'); process.exit(1); }
 const auth = 'Basic ' + Buffer.from(`${JIRA_EMAIL}:${JIRA_API_TOKEN}`).toString('base64');
 async function call(method, path, body) {
   if (dry) { console.log(method, path, body ? JSON.stringify(body).slice(0, 90) : ''); return { key: `${fx.project}-DRY`, transitions: [] }; }
-  const r = await fetch(`https://${JIRA_SITE}/rest/api/3${path}`, { method, headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json' }, body: body && JSON.stringify(body) });
+  const r = await fetch(`https://${JIRA_SITE}/rest/api/3${path}`, { method, headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json' }, body: body && JSON.stringify(body), redirect: 'error' });
   if (!r.ok) throw new Error(`${method} ${path} -> ${r.status} ${await r.text()}`);
   const txt = await r.text();
   return txt ? JSON.parse(txt) : {};

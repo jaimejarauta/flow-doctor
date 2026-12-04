@@ -10,3 +10,5 @@ reviews/
 INSTALL_LINK.md
 build/
 __pycache__/
+.env
+.env.*
