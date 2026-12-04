@@ -153,7 +153,10 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
   const weeks = throughputWeeks(done, doneTruncated, now, open);
   const explicit = remaining != null; // an omitted size is a lower bound when the open search was capped; an explicit one is trusted
   const n = explicit ? remaining : open.length;
-  const fc = openTruncated && !explicit
+  // A cut open search never makes the forecast rosier: with nothing read, the history window is unknown, so we return no forecast.
+  const fc = openTruncated && !open.length
+    ? { remaining: n, trials: 0, error: 'Could not read open issues in time: try again' }
+    : openTruncated && !explicit
     ? { remaining: n, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
     : forecast(weeklyThroughput(done, weeks, now), n, { now });
   return { ...fc, throughputWeeksUsed: weeks };

@@ -199,7 +199,7 @@ async function pool(items, n, fn) {
 }
 
 /** Project health: what to do today, the score with its breakdown, and the evidence behind both. `deadline` (ms epoch) bounds lookups and tracing; past it the result is flagged `timedOut`. */
-export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10, deadline = Date.now() + 20000, lookupLimit = 30, concurrency = 5 } = {}) {
+export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10, deadline = Date.now() + 20000, lookupLimit = 30, concurrency = 5, nodeBudget = 60 } = {}) {
   const open = issues.filter((i) => !isDone(i));
   // Confirmed ages only: truncated or missing history is reported as coverage, never scored as stuck.
   const stuck = stuckReport(open, minDays, now);
@@ -217,19 +217,35 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
     unverified: open.filter((i) => !openBlockers(i, cache).length && maybeBlockers(i, cache).length), // only hidden or unlooked-up blockers: not penalised, not "free of blockers"
   });
   let { blocked: blockedAll } = classify();
-  const budget = { nodes: 60, deadline };
   const rootMap = {}, restricted = new Set();
   let truncated = false, cycle = false;
-  // Trace slots go to issues that are still blocked once the lookups have verified their blockers: keep going until `traceLimit` of those are traced or the budget runs out.
+  // Each traced issue gets a fair share of the node budget, so one long chain cannot starve the rest. Unspent nodes are pooled for a second pass over the cut traces.
+  let spare = nodeBudget;
+  const share = Math.max(1, Math.floor(nodeBudget / Math.max(1, Math.min(traceLimit, blockedAll.length))));
+  const run = async (b, nodes) => {
+    const budget = { nodes: Math.min(nodes, spare), deadline };
+    const start = budget.nodes;
+    const r = await traceBlockers(b.key, getIssue, { cache, budget, now });
+    spare -= start - budget.nodes;
+    return r;
+  };
+  // Trace slots go to issues that are still blocked once the lookups have verified their blockers. An issue counts as traced only if its own start node was visited.
+  const visited = (r) => Array.isArray(r.tree.blockedBy);
+  const results = [];
   let traced = 0;
   for (const b of blockedAll) {
     if (traced >= traceLimit) break;
-    const r = await traceBlockers(b.key, getIssue, { cache, budget, now });
+    const r = await run(b, share);
+    results.push({ b, r });
+    if (visited(r) && openBlockers(b, cache).length) traced++;
+  }
+  for (const e of results) if ((e.r.truncated || !visited(e.r)) && spare > 0 && Date.now() <= deadline) e.r = await run(e.b, spare);
+  traced = results.filter(({ b, r }) => visited(r) && openBlockers(b, cache).length).length;
+  for (const { b, r } of results) {
     truncated ||= r.truncated;
     cycle ||= r.cycle;
     r.restricted.forEach((k) => restricted.add(k));
     for (const root of r.rootBlockers) (rootMap[root.key] ??= { ...root, blocks: [] }).blocks.push(b.key);
-    if (openBlockers(b, cache).length) traced++;
   }
   const { blocked, unverified } = classify();
   blockedAll = blocked;
@@ -260,15 +276,16 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */
 export async function paginate(fetchPage, maxPages = 5, deadline = Infinity) {
   const issues = [];
-  let token, pages = 0;
+  let token, pages = 0, error;
   do {
-    const r = await raceDeadline(() => fetchPage(token), deadline);
-    if (r === TIMEOUT) return { issues, pages, truncated: true }; // the page in flight is abandoned, and the result says it is cut
+    let r;
+    try { r = await raceDeadline(() => fetchPage(token), deadline); } catch (e) { r = TIMEOUT; error = e.message; } // a failed page is a cut search, never an empty project
+    if (r === TIMEOUT) return { issues, pages, truncated: true, unavailable: pages === 0, error }; // the page in flight is abandoned, and the result says it is cut
     issues.push(...(r.issues ?? []));
     token = r.nextPageToken;
     pages++;
   } while (token && pages < maxPages && Date.now() < deadline); // out of time: stop, and say so through `truncated`
-  return { issues, pages, truncated: Boolean(token) };
+  return { issues, pages, truncated: Boolean(token), unavailable: false };
 }
 
 /** Cap a list and say so: {items, total, returned, truncated}. */
