@@ -43,11 +43,13 @@ const Loaded = ({ title, state, retry, children }) => {
   return children(state.data);
 };
 
-const Partial = ({ search, trace, subset }) => (search || trace || subset) && (
+// One message per cause, each with the counts actually fetched.
+const Partial = ({ search, trace, subset, cycle }) => (search || trace || subset || cycle) && (
   <SectionMessage appearance="warning" title="Partial data">
-    {search && <Text>The search stopped at 500 issues. Counts below are lower bounds.</Text>}
+    {search && <Text>{search}</Text>}
+    {subset && <Text>Actions and root blockers come from the first {subset.traced} of {subset.total} blocked issues fetched (least recently updated first). Frees counts all fetched issues; Downstream counts only the traced ones.</Text>}
     {trace && <Text>Some blocker chains were cut at the depth, node or time limit.</Text>}
-    {subset && <Text>Actions and root blockers come from the first {subset.traced} of {subset.total} blocked issues (least recently updated first). The blocked count is complete.</Text>}
+    {cycle && <Text>Some blocked issues wait on each other in a loop. Break one "is blocked by" link.</Text>}
   </SectionMessage>
 );
 
@@ -106,7 +108,7 @@ const RootBlockers = ({ roots, hidden }) => (
     <Heading size="medium">Root blockers</Heading>
     {roots.length ? (
       <Table
-        head={['Blocker', 'Owner', 'In status', 'Frees', 'Downstream']}
+        head={['Blocker', 'Owner', 'In status', 'Frees', 'Downstream (traced)']}
         rows={roots.map((r) => [
           issueCell(r.key, r.summary),
           { content: <Owner name={r.assignee} /> },
@@ -204,7 +206,8 @@ const Forecast = ({ fc, weeksUsed }) => {
   return (
     <Stack space="space.100">
       <Heading size="medium">Forecast</Heading>
-      <Text>If throughput stays like the last {plural(weeksUsed, 'week')} and no scope is added, {plural(fc.remaining, 'open issue')} will be done by these dates (UTC) in 50%, 85% and 95% of {fc.trials.toLocaleString('en-US')} simulated runs. Plan on 85%.</Text>
+      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If throughput stays like that and no scope is added, {plural(fc.remaining, 'open issue')} will be done by these dates (UTC) in 50%, 85% and 95% of {fc.trials.toLocaleString('en-US')} simulated runs.</Text>
+      {fc.sample.small && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or few active weeks: treat these dates as rough.</Text></SectionMessage>}
       <Table
         head={['Confidence', 'Done by', 'Weeks']}
         rows={[['50%', 'p50'], ['85%', 'p85'], ['95%', 'p95']].map(([label, p]) => [
@@ -218,8 +221,8 @@ const Forecast = ({ fc, weeksUsed }) => {
 // ---- Page ----
 
 const NoHistory = () => (
-  <SectionMessage appearance="discovery" title="No finished work with history yet">
-    <Text>Cycle time and forecasts come from status changelogs of resolved issues. They fill in as issues move through the workflow and get resolved. Set the threshold to 0 days to list everything open.</Text>
+  <SectionMessage appearance="discovery" title="No usable cycle-time sample yet">
+    <Text>Cycle time needs finished issues whose status history shows work starting. The forecast needs only completion dates, so it can appear without this. Both fill in as issues move through the workflow and get resolved.</Text>
   </SectionMessage>
 );
 
@@ -249,8 +252,8 @@ const App = () => {
         <TabPanel>
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.250">
-              <Partial search={h.partial} trace={h.traceTruncated} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
-              {h.unknownAgeCount > 0 && <Text>{plural(h.unknownAgeCount, 'issue')} with missing or incomplete status history {h.unknownAgeCount === 1 ? 'is' : 'are'} left out of the stuck count.</Text>}
+              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page budget). Counts are lower bounds.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              <Text>History of {plural(h.openCount, 'open issue')}: {h.historyCoverage.complete} complete, {h.historyCoverage.truncated} truncated, {h.historyCoverage.missing} missing. Only complete history counts toward stuck. {h.unverifiedBlockedCount > 0 && `${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unresolved blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
               <UnblockToday h={h} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
@@ -262,7 +265,7 @@ const App = () => {
         <TabPanel>
           <Loaded title="flow metrics" state={flow} retry={retryFlow}>{(f) => (
             <Stack space="space.250">
-              <Partial search={f.partial.done || f.partial.open} />
+              <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
               <Metrics f={f} />
               <Aging f={f} />
               <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />

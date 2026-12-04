@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { flowReport, forecast, weeklyThroughput, throughputWeeks } from './flow.js';
-import { stuckReport, unknownAge, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
+import { stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
@@ -14,7 +14,8 @@ const nDays = (d) => (Number.isFinite(Number(d)) ? Math.max(0, Number(d)) : 7);
 async function jira(path) {
   const res = await api.asUser().requestJira(path);
   if (!res.ok) {
-    const e = new Error(res.status === 401 || res.status === 403 ? `Jira ${res.status}: no access (an admin may need to grant this app consent; see README)` : `Jira ${res.status}: ${await res.text()}`);
+    // Status only: the response body is never forwarded to the panel or an MCP client.
+    const e = new Error(res.status === 401 || res.status === 403 ? `Jira ${res.status}: no access (an admin may need to grant this app consent; see README)` : res.status === 404 ? 'Jira 404: not found or not visible to you' : res.status === 429 ? 'Jira 429: rate limited, try again shortly' : `Jira request failed with status ${res.status}`);
     e.status = res.status;
     throw e;
   }
@@ -36,10 +37,11 @@ const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 
 export async function stuck({ projectKey: p, days = 7 }) {
   const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog');
-  const rows = stuckReport(issues, nDays(days));
-  const c = capList(rows, STUCK_LIMIT);
+  const c = capList(stuckReport(issues, nDays(days)), STUCK_LIMIT);
+  const maybe = capList(possiblyStuck(issues, nDays(days)), 10);
   // truncated: the list was cut to STUCK_LIMIT; partial: the search itself hit its page cap. Clients must report both.
-  return { project: p, thresholdDays: nDays(days), total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, unknownAgeCount: unknownAge(issues).length, issues: c.items };
+  // issues = confirmed ages only; possiblyStuck = truncated history, upper-bound ages (maxDays).
+  return { project: p, thresholdDays: nDays(days), fetched: issues.length, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, historyCoverage: historyCoverage(issues), issues: c.items, possiblyStuck: maybe.items, possiblyStuckTotal: maybe.total };
 }
 
 export async function blockers({ issueKey: k }) {
@@ -56,7 +58,7 @@ export async function similar({ issueKey: k }) {
 
 export async function health({ projectKey: p, days = 7 }) {
   const { issues, truncated } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog');
-  return { partial: truncated, ...(await healthReport(issues, getIssue, { minDays: nDays(days) })) };
+  return { partial: truncated, fetched: issues.length, ...(await healthReport(issues, getIssue, { minDays: nDays(days) })) };
 }
 
 // Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.
