@@ -87,8 +87,8 @@ Flow metrics details:
 - Work starts at the first non-backlog status. Issues with an unknown start (still in backlog, truncated history) are left out of cycle stats and the excluded count is reported.
 - "Done" means status category, so issues without a Resolution count.
 - Done issues with no completion timestamp are left out of the cycle statistics (`excludedNoCompletion`).
-- Statuses named like blocked, waiting, review or backlog count as waiting time. This is a name heuristic with no per-site setting.
-- The forecast resamples weekly throughput for up to 104 weeks and returns the weeks it used (`throughputWeeksUsed`, up to 12). The dates are conditional: they hold if throughput stays like that sample and scope is fixed. Runs that don't finish within the horizon are reported as "beyond horizon" with a null date. It refuses to forecast with no completed issues.
+- Waiting time is one rule: statuses named like blocked, waiting, hold, pending, review or queue, plus backlog statuses (Backlog, To Do, Por hacer, Open, Icebox, New, Triage, Selected for Development, Ready for development). Time back in a backlog status after work started counts as waiting, never as active. This is a name heuristic with no per-site setting.
+- The forecast resamples weekly throughput for up to 104 weeks and returns the weeks it used (`throughputWeeksUsed`, up to 12). The window starts at the oldest created issue it fetched, so a young project is not given phantom zero-throughput weeks. The dates are conditional: they hold if throughput stays like that sample and scope is fixed. Runs that don't finish within the horizon are reported as "beyond horizon" with a null date. It refuses to forecast with no completed issues.
 
 ## Limits
 
@@ -97,7 +97,8 @@ Flow metrics details:
 - `project-health` traces the first 10 blocked issues (least recently updated first). With more, `rankingSubset` is true and the panel says which subset the actions come from.
 - Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". A custom link type with another label (for example "depends on") is not detected.
 - Ages come in three kinds. Complete history (an empty one counts from creation) gives a confirmed age, used for the stuck list and the score. Truncated history gives only an upper bound: `find-stuck-issues` lists those apart as `possiblyStuck` (`maxDays`). Missing history gives no age (`null`). Truncated and missing issues are excluded from cycle-time statistics and still count as open in the score. `historyCoverage` shows the split.
-- Blocker state is resolved once per blocker (embedded status, fetched issues, or a bounded lookup of up to 30) and reused for tracing, the blocked count and frees. A blocker the user cannot see, or that was not looked up, is reported as unverified and not counted as blocking.
+- Blocker state uses one source order everywhere: the fetched issue first, then the status embedded in the link. Unknown blockers are looked up (at most 30, five at a time) and counts are recomputed after tracing. A blocker the user cannot see, or that was not looked up, is reported as unverified: it is not counted as blocking, and its dependent is never offered as a "no open blocker" action.
+- Every call has one 20 s budget from its start (the Jira UI cuts a call off at 25 s) covering the search, the lookups and the trace. When it runs out the result is returned with `partial: true`.
 - Cycle time of a reopened issue excludes the time it sat Done. Terminal statuses are matched by name (Done, Closed, Resolved, Completed, Released, Cancelled, Won't do, Rejected) plus the issue's own Done status; a custom name for a reopened issue's earlier Done spell is not recognised. A ticket created straight in Done has no work start and is excluded.
 - Duplicate detection is word overlap, not semantic. A human confirms.
 - Waiting-status detection is by name. Rename your statuses oddly and flow efficiency shifts.
@@ -107,7 +108,17 @@ Flow metrics details:
 
 Judges do not need this. It builds an independent copy of the app under your Atlassian account.
 
-Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24, which is the latest release on npm (`npm view @forge/cli version`). Its bundled schema check (`@forge/manifest` 13.9.1) reports `app.rovo` as an unknown property under `app`, and the `next` and `experimental` releases do not know it either. We keep the block because Atlassian requires `app.rovo` for `rovo:mcp` apps from 2027-01-05. Keep it, and check Atlassian's Forge changelog for the CLI release that adds it to the schema.
+Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24, the latest release on npm (`npm view @forge/cli version`).
+
+`forge lint` passes ("No issues found") but does not check the manifest against the schema. The schema bundled with the CLI (`@forge/manifest` 13.9.1) does not know `app.rovo`, so a schema check fails until a CLI release catches up. The `next` and `experimental` releases do not know it either. Check it yourself:
+
+```
+node scripts/check-manifest.mjs
+/app has an unknown property: rovo
+manifest does not validate against this CLI schema
+```
+
+That is expected, not a bug in your copy. Keep the `app.rovo` block: Atlassian requires it for `rovo:mcp` apps from 2027-01-05, and the metadata limits are tested in `npm test`. Check Atlassian's Forge changelog for the CLI release that adds it.
 
 ```
 cd flow-doctor

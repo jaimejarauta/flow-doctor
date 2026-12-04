@@ -1,14 +1,14 @@
 # Video script
 
-## Final video: docs/video/flow-doctor-demo-v2.mp4 (approved 2026-12-03)
-A 1:48 animated draft for a judge who sees it once: who has the problem, the product in one line, one example chain, the "unblock today" answer, the real Flow health page, the health score, how the app is built, the AI assistant, and the same line again at the end. Terms: issue, blocked, root blocker, and MCP once. Voice is generated locally, no music. v1 (1:27, placeholder instead of the real page) is kept next to it.
+## Final video: docs/video/flow-doctor-demo-v3.mp4 (1:51, replaces v2)
+v3 corrects v2: finishing the review frees only the issue that waits on it directly, and the assistant scene shows a real `project-health` result (docs/video/assets/project-health-ft.json), not a quotation. A 1:51 animated draft for a judge who sees it once: who has the problem, the product in one line, one example chain, the "unblock today" answer, the real Flow health page, the health score, how the app is built, the AI assistant, and the same line again at the end. Terms: issue, blocked, root blocker, and MCP once. Voice is generated locally, no music. v1 (1:27, placeholder instead of the real page) is kept next to it.
 
 Rebuild from the repo root (each tool's docstring has the details):
 ```
-/usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py
-uv run --with playwright python tools/make_video.py
+/usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v3
+uv run --with playwright python tools/make_video.py v3
 ```
-The script lives in `tools/narration_v2.py`, the scenes in `tools/video_v2.html`. The Jira page is `docs/video/assets/flow-health-ft.png`, a cropped screenshot of the test site. `tools/login_profile.py` and `tools/record_jira.py` can take a fresh capture after a one-time manual login.
+The script lives in `tools/narration_v3.py`, the scenes in `tools/video_v3.html`. The Jira page is `docs/video/assets/flow-health-ft.png`, a cropped screenshot of the test site. `tools/login_profile.py` and `tools/record_jira.py` can take a fresh capture after a one-time manual login.
 
 ## Screen-recorded version (plan)
 Target 2:30, cap 3:00. English, no music. Screen recording of a terminal and Jira only. No third-party logos or product names in the footage, title or thumbnail: say "an MCP client" and use a plain terminal theme. Own demo data only.
