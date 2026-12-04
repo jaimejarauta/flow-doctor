@@ -17,7 +17,7 @@ What is on screen and where it comes from:
  - the chain and "unblock today" card: the seed project (flow-doctor/fixtures/demo-issues.json) run through the app's own
    healthReport and traceBlockers at build time. The fixture has no owner names, so the name on the card is made up.
  - the score and the tool result: docs/video/assets/project-health-ft.json is the raw output of one real call of the deployed
-   app's project-health tool on the test site (made with the `claude` CLI, read-only). The build replays that project (3 open
+   app's project-health tool on the test site (made with an MCP client, read-only). The build replays that project (3 open
    issues, 2 blocked by the third, which has no owner) through healthReport and fails if the score, the points lost, the
    action or the freed issues differ from the capture. Its `why` text may differ: it is the deployed app's wording. The
    screenshot shows the same project.
