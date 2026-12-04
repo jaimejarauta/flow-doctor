@@ -46,8 +46,10 @@ export function percentile(sorted, p) {
 export function cycleStats(done, now = Date.now()) {
   const cycles = [], share = {};
   let active = 0, total = 0;
-  let excluded = 0;
+  let excluded = 0, noCompletion = 0;
   for (const i of done) {
+    // A Done issue with no completion timestamp would be timed up to "now": leave it out rather than invent a cycle.
+    if (i.fields.status?.statusCategory?.key === 'done' && completedAt(i) == null) { noCompletion++; continue; }
     const tl = timeline(i, now), s = startOf(i, tl);
     if (s == null) { excluded++; continue; }
     const end = tl[tl.length - 1].to;
@@ -67,6 +69,7 @@ export function cycleStats(done, now = Date.now()) {
   return {
     sample: cycles.length,
     excludedUnknownStart: excluded,
+    excludedNoCompletion: noCompletion,
     cycleDays: { p50: percentile(cycles, 50), p70: percentile(cycles, 70), p85: percentile(cycles, 85), p95: percentile(cycles, 95) },
     flowEfficiencyPct: total ? Math.round((100 * active) / total) : null,
     byStatus,
@@ -134,7 +137,7 @@ export function flowReport(done, open, { now = Date.now(), remaining = open.leng
   const weeks = throughputWeeks(done, doneTruncated, now);
   const fc = openTruncated && remaining === open.length
     ? { remaining, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
-    : forecast(weeklyThroughput(done, weeks, now), remaining, { now });
+    : { ...forecast(weeklyThroughput(done, weeks, now), remaining, { now }), throughputWeeksUsed: weeks };
   const agingAll = agingWip(open, stats, now);
   return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, throughputWeeksUsed: weeks } };
 }

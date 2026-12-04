@@ -1,0 +1,25 @@
+{
+ "issues": [
+  "Ship the checkout redesign",
+  "Approve the security review",
+  "Write the data migration plan"
+ ],
+ "links": [
+  [
+   1,
+   2
+  ],
+  [
+   3,
+   2
+  ]
+ ],
+ "expected": {
+  "topIssue": "FR-2",
+  "frees": [
+   "FR-1",
+   "FR-3"
+  ],
+  "score": 80
+ }
+}

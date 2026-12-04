@@ -28,3 +28,12 @@ test('every tool referenced in skill.md exists in manifest.yml (and vice versa)'
   for (const t of tools) assert.ok(used.has(t), `skill.md never mentions ${t}`);
   for (const t of tools) assert.match(m, new RegExp(`- key: ${t}\\n(?:.*\\n)*?\\s+description: >\\n\\s+Use `), `description of ${t} should start with "Use"`);
 });
+
+// Docs require app.rovo for rovo:mcp apps from 2027-01-05. No published Forge CLI schema (16.0.0, next, experimental) knows the key yet,
+// so the local schema check flags it; this guards the documented limits instead (tag <= 8 chars, description <= 100).
+test('app.rovo metadata is present and within documented limits', () => {
+  const rovo = m.match(/^  rovo:\n    tag: (.+)\n    description: (.+)\n    keywords:\n((?:      - .+\n)+)/m);
+  assert.ok(rovo, 'app.rovo block');
+  assert.ok(rovo[1].length <= 8, 'tag <= 8 chars');
+  assert.ok(rovo[2].length <= 100, 'description <= 100 chars');
+});

@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList } from '../src/core.js';
+import { stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, unknownAge } from '../src/core.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const mk = (key, summary, o = {}) => ({ key, fields: { summary, created: '2026-11-01T00:00:00Z', status: { name: o.status ?? 'In Progress', statusCategory: { key: o.done ? 'done' : 'indeterminate' } }, assignee: o.assignee, issuelinks: (o.blockedBy ?? []).map((k) => ({ type: { inward: 'is blocked by' }, inwardIssue: { key: k } })) }, changelog: o.changed ? { histories: [{ created: o.changed, items: [{ field: 'status' }] }] } : undefined });
 
 test('daysInStatus uses last status change, else created', () => {
   assert.equal(daysInStatus(mk('A-1', 'x', { changed: '2026-11-21T00:00:00Z' }), now), 10);
-  assert.equal(daysInStatus(mk('A-2', 'x'), now), 30);
+  assert.equal(daysInStatus(mk('A-2', 'x'), now), null); // no changelog returned: unknown, not 30
+  assert.equal(daysInStatus({ ...mk('A-3', 'x'), changelog: { total: 0, histories: [] } }, now), 30); // known-empty: counts from creation
 });
 test('stuckReport filters, sorts, nudges', () => {
-  const r = stuckReport([mk('A-1', 'x', { changed: '2026-11-28T00:00:00Z', assignee: { displayName: 'Ana' } }), mk('A-2', 'y'), mk('A-3', 'z', { changed: '2026-11-10T00:00:00Z', assignee: { displayName: 'Bo' } })], 7, now);
+  const r = stuckReport([mk('A-1', 'x', { changed: '2026-11-28T00:00:00Z', assignee: { displayName: 'Ana' } }), { ...mk('A-2', 'y'), changelog: { total: 0, histories: [] } }, mk('A-3', 'z', { changed: '2026-11-10T00:00:00Z', assignee: { displayName: 'Bo' } })], 7, now);
   assert.deepEqual(r.map((x) => x.key), ['A-2', 'A-3']);
   assert.match(r[0].nudge, /No owner/);
 });
@@ -134,10 +135,8 @@ test('stuck rows are flagged estimated when the changelog is incomplete', () => 
 test('missing changelog is unknown (estimated), known-empty changelog is not', () => {
   const absent = mk('H-1', 'no history'); // changelog undefined: not fetched / not returned
   const empty = { ...mk('H-2', 'empty'), changelog: { total: 0, histories: [] } };
-  const [a] = stuckReport([absent], 7, now);
-  assert.equal(a.days, 30);
-  assert.equal(a.estimated, true);
-  assert.match(a.note, /estimate/);
+  assert.deepEqual(stuckReport([absent], 0, now), []); // unknown age is never listed as stuck, even at 0 days
+  assert.deepEqual(unknownAge([absent, empty]).map((i) => i.key), ['H-1']);
   const [e] = stuckReport([empty], 7, now);
   assert.equal(e.estimated, undefined);
 });
@@ -192,4 +191,72 @@ test('health: duplicate penalty counts distinct issues and stays within its weig
   const h = await healthReport(issues, async () => null, { now });
   assert.equal(h.scoreBreakdown.duplicates, 20);
   assert.equal(h.score, 80);
+});
+
+const root = (key, o = {}) => mk(key, `root ${key}`, { changed: '2026-11-20T00:00:00Z', ...o });
+const health = (issues, opts) => { const db = Object.fromEntries(issues.map((i) => [i.key, i])); return healthReport(issues, async (k) => db[k], { now, ...opts }); };
+
+test('frees: an issue with two open blockers is not freed by either one; its chain parent is', async () => {
+  const h = await health([mk('AB-1', 'one', { blockedBy: ['AB-2', 'AB-3'], changed: '2026-11-29T00:00:00Z' }), root('AB-2'), root('AB-3')]);
+  assert.equal(h.today.length, 2);
+  for (const t of h.today) { assert.deepEqual(t.unblocks, []); assert.deepEqual(t.downstream, ['AB-1']); assert.match(t.why, /frees nothing/); }
+  const c = await health([mk('C-1', 'top', { blockedBy: ['C-2'], changed: '2026-11-29T00:00:00Z' }), mk('C-2', 'mid', { blockedBy: ['C-3'], changed: '2026-11-29T00:00:00Z' }), root('C-3')]);
+  assert.deepEqual([c.today[0].unblocks, c.today[0].downstream.sort()], [['C-2'], ['C-1', 'C-2']]); // clearing C-3 frees C-2 only; C-1 waits on C-2
+});
+
+test('ranking prefers issues freed over issues merely downstream', async () => {
+  const issues = [mk('R-1', 'a', { blockedBy: ['R-8', 'R-9'] }), mk('R-2', 'b', { blockedBy: ['R-8', 'R-9'] }), mk('R-3', 'c', { blockedBy: ['R-7'] }), root('R-7'), root('R-8'), root('R-9')];
+  const h = await health(issues);
+  assert.equal(h.rootBlockers[0].key, 'R-7'); // frees 1; R-8/R-9 free 0 although each holds up 2
+});
+
+test('a renamed inward label still counts when the link type is "Blocks"; other labels are not guessed', async () => {
+  const mkLinked = (type) => { const i = mk('L-1', 'x', { changed: '2026-11-29T00:00:00Z' }); i.fields.issuelinks = [{ type, inwardIssue: { key: 'L-2' } }]; return i; };
+  for (const type of [{ name: 'Blocks', inward: 'is held up by' }, { name: 'Gate', inward: 'IS BLOCKED BY' }]) {
+    assert.equal((await health([mkLinked(type), root('L-2')])).blockedCount, 1, JSON.stringify(type));
+  }
+  assert.equal((await health([mkLinked({ name: 'Relates', inward: 'relates to' }), root('L-2')])).blockedCount, 0);
+});
+
+test('a dependency loop reports cycle with blocked issues but no action', async () => {
+  const h = await health([mk('Y-1', 'a', { blockedBy: ['Y-2'] }), mk('Y-2', 'b', { blockedBy: ['Y-1'] })], { minDays: 99 });
+  assert.deepEqual([h.blockedCount, h.cycle, h.today.length], [2, true, 0]);
+});
+
+test('ranking from a subset says so', async () => {
+  const issues = [root('S-9'), ...Array.from({ length: 4 }, (_, n) => mk(`S-${n}`, `w${n}`, { blockedBy: ['S-9'] }))];
+  const h = await health(issues, { traceLimit: 2 });
+  assert.deepEqual([h.blockedCount, h.blockedTraced, h.rankingSubset], [4, 2, true]);
+  assert.equal((await health(issues)).rankingSubset, false);
+});
+
+test('score terms are decimals that add up to the score within rounding', async () => {
+  const issues = [mk('Q-1', 'alpha beta', { changed: '2026-11-01T00:00:00Z' }), mk('Q-2', 'gamma delta', { changed: '2026-11-01T00:00:00Z', blockedBy: ['Q-4'] }), mk('Q-3', 'duplicate crash login', { changed: '2026-11-30T00:00:00Z' }), mk('Q-4', 'duplicate crash login', { changed: '2026-11-30T00:00:00Z' })];
+  const h = await health(issues);
+  const sum = h.scoreBreakdown.stuck + h.scoreBreakdown.blocked + h.scoreBreakdown.duplicates;
+  assert.ok(Math.abs(100 - sum - h.score) <= 0.5, `${h.score} vs ${100 - sum}`);
+  assert.notEqual(h.scoreBreakdown.blocked, Math.round(h.scoreBreakdown.blocked));
+});
+
+test('unknown age: estimated root blocker reports null idleDays and sorts last', async () => {
+  const noLog = mk('N-9', 'no history'); // changelog undefined
+  const h = await health([mk('N-1', 'w', { blockedBy: ['N-9'] }), noLog]);
+  assert.equal(h.rootBlockers[0].idleDays, null);
+  assert.match(h.today[0].why, /age unknown/);
+  assert.equal(h.unknownAgeCount, 2);
+});
+
+// First-run check from the README: a new project, 3 issues, 2 standard "is blocked by" links.
+const firstRun = JSON.parse(readFileSync(new URL('../fixtures/first-run.json', import.meta.url)));
+test('first-run fixture: expected top action, frees and score', async () => {
+  const db = {};
+  firstRun.issues.forEach((summary, n) => { const i = mk(`FR-${n + 1}`, summary, { status: 'To Do' });
+    i.fields.created = '2026-11-30T12:00:00Z'; // created today, as in a real first run
+    db[i.key] = { ...i, changelog: { total: 0, histories: [] } }; });
+  firstRun.links.forEach(([a, b]) => db[`FR-${a}`].fields.issuelinks.push({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: `FR-${b}` } }));
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now });
+  assert.equal(h.today[0].issue, firstRun.expected.topIssue);
+  assert.deepEqual(h.today[0].unblocks, firstRun.expected.frees);
+  assert.equal(h.today[0].action, 'Assign an owner to FR-2');
+  assert.equal(h.score, firstRun.expected.score);
 });

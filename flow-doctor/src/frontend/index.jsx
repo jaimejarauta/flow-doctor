@@ -43,15 +43,16 @@ const Loaded = ({ title, state, retry, children }) => {
   return children(state.data);
 };
 
-const Partial = ({ search, trace }) => (search || trace) && (
+const Partial = ({ search, trace, subset }) => (search || trace || subset) && (
   <SectionMessage appearance="warning" title="Partial data">
     {search && <Text>The search stopped at 500 issues. Counts below are lower bounds.</Text>}
     {trace && <Text>Some blocker chains were cut at the depth, node or time limit.</Text>}
+    {subset && <Text>Actions and root blockers come from the first {subset.traced} of {subset.total} blocked issues (least recently updated first). The blocked count is complete.</Text>}
   </SectionMessage>
 );
 
 const Owner = ({ name }) => (name === 'UNASSIGNED' ? <Lozenge appearance="removed">Unassigned</Lozenge> : <Text>{name}</Text>);
-const Age = ({ days, estimated }) => <Text>{estimated ? 'unknown' : `${days}d`}</Text>;
+const Age = ({ days, estimated }) => <Text>{days == null ? 'unknown' : `${estimated ? 'at most ' : ''}${days}d`}</Text>;
 
 const issueCell = (key, summary) => ({
   content: <Stack space="space.0"><Link href={browse(key)}>{key}</Link><Text>{summary}</Text></Stack>,
@@ -63,10 +64,18 @@ const Table = ({ head, rows }) => (
 
 // ---- Health tab ----
 
-const UnblockToday = ({ items }) => (
+const NothingToUnblock = ({ h }) => {
+  if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or has been idle past the threshold." />;
+  const why = h.cycle
+    ? 'Some of them wait on each other in a loop, so no single issue is the root. Remove one of the "is blocked by" links to break it.'
+    : 'Their blockers are hidden by your permissions or were cut at the trace limit, so no root blocker could be named.';
+  return <EmptyState header="No single blocker to clear" description={`${plural(h.blockedCount, 'issue')} blocked. ${why}`} />;
+};
+
+const UnblockToday = ({ h }) => (
   <Stack space="space.100">
     <Heading size="medium">Unblock today</Heading>
-    {items.length ? items.map((t, i) => (
+    {h.today.length ? h.today.map((t, i) => (
       <Box key={t.issue} xcss={action}>
         <Stack space="space.050">
           <Inline space="space.100" alignBlock="center">
@@ -77,7 +86,7 @@ const UnblockToday = ({ items }) => (
           <Text><Strong>{t.action}.</Strong> {t.why}</Text>
         </Stack>
       </Box>
-    )) : <EmptyState header="Nothing to unblock" description="No open issue is blocked or has been idle past the threshold." />}
+    )) : <NothingToUnblock h={h} />}
   </Stack>
 );
 
@@ -86,8 +95,8 @@ const ScoreBreakdown = ({ score, parts }) => (
     <Heading size="medium">Score</Heading>
     <ProgressBar value={score / 100} appearance={score >= 75 ? 'success' : 'default'} />
     <Text>
-      {score} = 100 - {parts.stuck} (stuck) - {parts.blocked} (blocked) - {parts.duplicates} (duplicates).
-      Each term is the share of open issues affected, weighted 50, 30 and 20.
+      {score} (rounded) = 100 - {parts.stuck} (stuck) - {parts.blocked} (blocked) - {parts.duplicates} (duplicates).
+      Each term is the share of open issues affected, weighted 50, 30 and 20. Issues with unknown age count as open, never as stuck.
     </Text>
   </Stack>
 );
@@ -97,11 +106,12 @@ const RootBlockers = ({ roots, hidden }) => (
     <Heading size="medium">Root blockers</Heading>
     {roots.length ? (
       <Table
-        head={['Blocker', 'Owner', 'In status', 'Blocks']}
+        head={['Blocker', 'Owner', 'In status', 'Frees', 'Downstream']}
         rows={roots.map((r) => [
           issueCell(r.key, r.summary),
           { content: <Owner name={r.assignee} /> },
           { content: <Age days={r.idleDays} estimated={r.estimated} /> },
+          { content: <Text>{r.frees.join(', ') || 'none alone'}</Text> },
           { content: <Text>{r.blocks.join(', ')}</Text> },
         ])}
       />
@@ -158,7 +168,7 @@ const Metrics = ({ f }) => (f.sample ? (
     <Inline space="space.150" shouldWrap>
       <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
       <Stat label="Flow efficiency" value={`${f.flowEfficiencyPct}%`} hint="time not spent waiting" />
-      <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart ? `${f.excludedUnknownStart} skipped, start unknown` : 'finished issues, 12 weeks'} />
+      <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart + f.excludedNoCompletion ? `${f.excludedUnknownStart + f.excludedNoCompletion} skipped, start or completion unknown` : 'finished issues, 12 weeks'} />
     </Inline>
     <Table
       head={['Status', 'Days', 'Share']}
@@ -194,7 +204,7 @@ const Forecast = ({ fc, weeksUsed }) => {
   return (
     <Stack space="space.100">
       <Heading size="medium">Forecast</Heading>
-      <Text>{plural(fc.remaining, 'open issue')} finished by these dates (UTC): {fc.trials.toLocaleString('en-US')} simulated runs over the last {weeksUsed} weeks of throughput. They assume similar throughput and no new scope. Plan on 85%.</Text>
+      <Text>If throughput stays like the last {plural(weeksUsed, 'week')} and no scope is added, {plural(fc.remaining, 'open issue')} will be done by these dates (UTC) in 50%, 85% and 95% of {fc.trials.toLocaleString('en-US')} simulated runs. Plan on 85%.</Text>
       <Table
         head={['Confidence', 'Done by', 'Weeks']}
         rows={[['50%', 'p50'], ['85%', 'p85'], ['95%', 'p95']].map(([label, p]) => [
@@ -239,9 +249,9 @@ const App = () => {
         <TabPanel>
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.250">
-              <Partial search={h.partial} trace={h.traceTruncated} />
-              {h.unknownAgeCount > 0 && <Text>{plural(h.unknownAgeCount, 'issue')} with no status history {h.unknownAgeCount === 1 ? 'is' : 'are'} left out of the stuck count.</Text>}
-              <UnblockToday items={h.today} />
+              <Partial search={h.partial} trace={h.traceTruncated} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              {h.unknownAgeCount > 0 && <Text>{plural(h.unknownAgeCount, 'issue')} with missing or incomplete status history {h.unknownAgeCount === 1 ? 'is' : 'are'} left out of the stuck count.</Text>}
+              <UnblockToday h={h} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
               <StuckIssues data={h} />
