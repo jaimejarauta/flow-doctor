@@ -75,6 +75,54 @@ const blockerDetail = (issue, now) => ({
   idleDays: daysInStatus(issue, now),
   ...(historyComplete(issue) ? {} : { estimated: true }),
 });
+const adfText = (n) => (typeof n === 'string' ? n : n?.text ?? (n?.content ?? []).map(adfText).join(' '));
+const KEY = /\b[A-Z][A-Z0-9_]+-\d+\b/g;
+const BLOCKED_BY = /blocked by\s+([A-Z][A-Z0-9_]+-\d+)/i;
+const str = (v) => (typeof v === 'string' ? v : null); // a missing `toString` is Object's method, not text
+const linkItems = (i) => (i.changelog?.histories ?? []).flatMap((h) => (h.items ?? []).filter((x) => x.field === 'Link').map((x) => ({ at: Date.parse(h.created), added: str(x.toString)?.match(BLOCKED_BY)?.[1], removed: str(x.toString) ? null : str(x.fromString)?.match(BLOCKED_BY)?.[1] })));
+
+/** Days issue X has waited behind blocker `key`: since the link was added (changelog), else since creation when the history is complete, else since its last status change. null = unknown. */
+function waitedDays(x, key, now) {
+  const added = linkItems(x).filter((l) => l.added === key).map((l) => l.at);
+  if (added.length) return Math.max(0, Math.floor((now - Math.min(...added)) / DAY));
+  if (historyComplete(x)) return Math.max(0, Math.floor((now - Date.parse(x.fields.created)) / DAY));
+  return daysInStatus(x, now);
+}
+
+/** Open issues whose text names another fetched open issue with no link between them, or says "blocked by"/"waiting on"/"depends on" it. Fetched issues only, no extra calls. */
+export function suggestedLinks(open) {
+  const keys = new Set(open.map((i) => i.key)), linked = new Set();
+  for (const i of open) for (const l of i.fields.issuelinks ?? []) { const k = (l.inwardIssue ?? l.outwardIssue)?.key; if (k) { linked.add(`${i.key}|${k}`); linked.add(`${k}|${i.key}`); } }
+  const out = [];
+  for (const i of open) {
+    const text = `${i.fields.summary ?? ''} . ${adfText(i.fields.description)}`, seen = new Set();
+    for (const m of text.matchAll(KEY)) {
+      const k = m[0];
+      if (k === i.key || !keys.has(k) || linked.has(`${i.key}|${k}`) || seen.has(k)) continue;
+      seen.add(k);
+      const blocked = /(blocked by|waiting (on|for)|depends on)[^.;\n]{0,30}$/i.test(text.slice(Math.max(0, m.index - 40), m.index));
+      out.push({ issue: i.key, mentions: k, kind: blocked ? 'blocked-by' : 'mentions', message: `${i.key} ${blocked ? 'says it is blocked by' : 'mentions'} ${k}, but they are not linked` });
+    }
+  }
+  return out.sort((a, b) => (b.kind === 'blocked-by') - (a.kind === 'blocked-by'));
+}
+
+/** Issues that became blocked or unblocked in the last `hours`, from changelogs (link added or removed) and from blockers finished in that time. */
+export function recentChanges(open, done, now = Date.now(), hours = 24) {
+  const since = now - hours * 3600000, cache = new Map([...open, ...done].map((i) => [i.key, i]));
+  const becameBlocked = [], becameUnblocked = [];
+  for (const i of open) for (const l of linkItems(i)) {
+    if (l.at < since) continue;
+    if (l.added) becameBlocked.push({ issue: i.key, by: l.added });
+    if (l.removed) becameUnblocked.push({ issue: i.key, reason: `its link to ${l.removed} was removed` });
+  }
+  for (const d of done) {
+    if (!(Date.parse(d.fields.resolutiondate ?? d.fields.statuscategorychangedate) >= since)) continue;
+    for (const i of open) if (links(i).some((l) => l.inwardIssue.key === d.key) && !maybeBlockers(i, cache).length) becameUnblocked.push({ issue: i.key, reason: `${d.key} was finished` });
+  }
+  return { becameBlocked, becameUnblocked };
+}
+
 const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
 export const TIMEOUT = Symbol('timeout');
 /** Run fn() but stop waiting for it at `deadline` (ms epoch): resolves TIMEOUT instead. The late call is abandoned, its result and any error ignored. */
@@ -175,12 +223,19 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
     const effect = r.frees.length
       ? `Clearing it frees ${r.frees.join(', ')}${later.length ? `; ${later.join(', ')} stay blocked further down` : ''}${hiddenNote}`
       : `Clearing it alone frees nothing: ${r.blocks.join(', ')} also wait${r.blocks.length === 1 ? 's' : ''} on other issues${hiddenNote}`;
+    const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+    const waited = r.issueDaysWaiting > 0 ? ` It has held up work for about ${n(r.issueDaysWaiting, 'issue-day')}.` : '';
+    const impact = r.deliveryImpactDays > 0 ? ` Clearing it brings the delivery date about ${r.deliveryImpactDays >= 7 ? n(Math.round(r.deliveryImpactDays / 7), 'week') : n(r.deliveryImpactDays, 'day')} closer (estimate).` : '';
     return {
       issue: r.key,
       summary: r.summary,
       assignee: r.assignee,
       action: r.assignee === 'UNASSIGNED' ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`,
-      why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.`,
+      line: `Fix ${r.key} today.${r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : ''} ${r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
+      why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.${waited}`,
+      issueDaysWaiting: r.issueDaysWaiting,
+      deliveryImpactDays: r.deliveryImpactDays,
+      deliveryImpactCaveat: r.deliveryImpactCaveat,
       unblocks: r.frees, // issues whose only open blocker is this one
       downstream: r.blocks, // every traced issue that waits on it, directly or not
       waitingOnHidden: r.hidden, // downstream issues that also wait on blockers that are hidden or unverifiable
@@ -199,7 +254,7 @@ async function pool(items, n, fn) {
 }
 
 /** Project health: what to do today, the score with its breakdown, and the evidence behind both. `deadline` (ms epoch) bounds lookups and tracing; past it the result is flagged `timedOut`. */
-export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10, deadline = Date.now() + 20000, lookupLimit = 30, concurrency = 5, nodeBudget = 60 } = {}) {
+export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10, deadline = Date.now() + 20000, lookupLimit = 30, concurrency = 5, nodeBudget = 60, impact = null } = {}) { // impact(freedCount, holdDays) -> days | null, supplied by the caller (needs finished-issue history)
   const open = issues.filter((i) => !isDone(i));
   // Confirmed ages only: truncated or missing history is reported as coverage, never scored as stuck.
   const stuck = stuckReport(open, minDays, now);
@@ -257,8 +312,23 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   for (const root of Object.values(rootMap)) root.hidden = root.blocks.filter((k) => byKey.has(k) && hasHiddenBlocker(byKey.get(k)));
   // Most issues freed first, then most downstream; ties go to the longest confirmed idle time. An upper-bound or unknown age ranks below any confirmed one.
   const confirmed = (r) => (r.estimated || r.idleDays == null ? -1 : r.idleDays);
-  const rootBlockers = Object.values(rootMap).sort((a, b) => b.frees.length - a.frees.length || b.blocks.length - a.blocks.length || confirmed(b) - confirmed(a));
+  // Cost of delay: days each issue behind this blocker has waited, where known.
+  for (const root of Object.values(rootMap)) {
+    const w = root.blocks.map((k) => waitedDays(byKey.get(k), root.key, now)).filter((d) => d != null);
+    root.issueDaysWaiting = w.reduce((a, b) => a + b, 0);
+    root.issueDaysKnown = w.length;
+  }
+  const rootBlockers = Object.values(rootMap).sort((a, b) => b.frees.length - a.frees.length || b.blocks.length - a.blocks.length || b.issueDaysWaiting - a.issueDaysWaiting || confirmed(b) - confirmed(a));
+  // Delivery impact for the actions we show.
+  const CAVEAT = 'Estimate: it assumes this blocker would stay stuck about as long again as it already has, and that the team keeps its recent weekly pace.';
+  for (const root of rootBlockers.slice(0, 3)) {
+    const hold = root.estimated || root.idleDays == null ? null : root.idleDays;
+    const days = impact && root.frees.length ? impact(root.frees.length, hold) : null;
+    root.deliveryImpactDays = days == null ? null : Math.round(days);
+    root.deliveryImpactCaveat = days == null ? 'No date estimate: we need a confirmed idle time for this blocker and some finished issues in the last 12 weeks.' : days === 0 ? 'Clearing it does not move the 85% date: the team has other work to do meanwhile.' : CAVEAT;
+  }
   const dupAll = duplicateSuspects(open, Infinity);
+  const links3 = suggestedLinks(open);
   const pct = (n) => (open.length ? n / open.length : 0);
   // Each factor is the share of open issues affected (each issue in a duplicate pair counts once), times its weight.
   const lost = {
@@ -270,7 +340,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const scoreBreakdown = Object.fromEntries(Object.entries(lost).map(([k, v]) => [k, +(100 * Math.min(v, 1)).toFixed(1)]));
   const score = Math.round(100 * (1 - Math.min(1, lost.stuck + lost.blocked + lost.duplicates)));
   timedOut ||= Date.now() > deadline;
-  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
+  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, suggestedLinks: links3.slice(0, 10), suggestedLinksTotal: links3.length, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */

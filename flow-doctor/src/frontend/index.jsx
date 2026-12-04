@@ -91,6 +91,7 @@ const UnblockToday = ({ h }) => (
             <Text>{t.summary}</Text>
           </Inline>
           <Text><Strong>{t.action}.</Strong> {t.why}</Text>
+          {t.deliveryImpactDays > 0 && <Text>Delivery date: about {t.deliveryImpactDays} days sooner at 85% confidence. {t.deliveryImpactCaveat}</Text>}
         </Stack>
       </Box>
     )) : <NothingToUnblock h={h} />}
@@ -113,17 +114,25 @@ const RootBlockers = ({ roots, hidden }) => (
     <Heading size="medium">Root blockers</Heading>
     {roots.length ? (
       <Table
-        head={['Blocker', 'Owner', 'In status', 'Frees', 'Downstream (traced)']}
+        head={['Blocker', 'Owner', 'In status', 'Frees', 'Downstream (traced)', 'Issue-days waiting']}
         rows={roots.map((r) => [
           issueCell(r.key, r.summary),
           { content: <Owner name={r.assignee} /> },
           { content: <Age days={r.idleDays} estimated={r.estimated} /> },
           { content: <Text>{r.frees.join(', ') || 'none alone'}</Text> },
           { content: <Text>{r.blocks.join(', ')}</Text> },
+          { content: <Text>{r.issueDaysWaiting}</Text> },
         ])}
       />
     ) : <Text>No unresolved blocker chains.</Text>}
     {hidden.length > 0 && <Text>{plural(hidden.length, 'blocker')} hidden by your permissions: {hidden.join(', ')}.</Text>}
+  </Stack>
+);
+
+const SuggestedLinks = ({ data }) => data.suggestedLinks?.length > 0 && (
+  <Stack space="space.100">
+    <Heading size="medium">{data.suggestedLinksTotal > data.suggestedLinks.length ? `Possible missing links (${data.suggestedLinks.length} of ${data.suggestedLinksTotal})` : 'Possible missing links'}</Heading>
+    {data.suggestedLinks.map((l) => <Text key={`${l.issue}-${l.mentions}`}>{l.message}.</Text>)}
   </Stack>
 );
 
@@ -262,6 +271,7 @@ const App = () => {
               <UnblockToday h={h} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
+              <SuggestedLinks data={h} />
               <StuckIssues data={h} />
               <Duplicates rows={h.duplicates} />
             </Stack>

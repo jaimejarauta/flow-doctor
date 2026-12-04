@@ -16,6 +16,7 @@ modules:
         - project-health
         - flow-metrics
         - forecast-delivery
+        - standup-brief
   action:
     - key: find-stuck-issues
       name: Find stuck issues
@@ -118,6 +119,21 @@ modules:
           type: integer
           required: false
           description: Number of issues to finish (default all open issues in the project)
+    - key: standup-brief
+      name: Stand-up brief
+      function: standup
+      actionVerb: GET
+      description: >
+        Use for a spoken stand-up: one call returns up to three actions to
+        take today (owner, issues freed, delivery-date impact), which issues
+        became blocked or unblocked in the last 24 hours, and the top stuck
+        issues, as short sentences in `brief`.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. PAY
   function:
     - key: panel-resolver
       handler: index.handler
@@ -133,6 +149,8 @@ modules:
       handler: index.flow
     - key: forecastDelivery
       handler: index.forecastDelivery
+    - key: standup
+      handler: index.standup
 resources:
   - key: panel
     path: src/frontend/index.jsx
