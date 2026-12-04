@@ -236,6 +236,7 @@ test('unblockImpact: the freed issues join the queue now instead of after the ho
   assert.equal(unblockImpact([3], 6, 4, 28), 28); // 6 items at 3 a week: 2 weeks, against 6 weeks with 4 held for 4 weeks
   assert.equal(unblockImpact([1], 10, 2, 14), 0); // plenty of other work: the date does not move
   assert.equal(unblockImpact([3], 6, 4, null), null); // unknown idle time: no estimate
+  assert.equal(unblockImpact([3], 6, 4, 6), null); // stuck under a week: no honest estimate, nothing rounded up to a week
   assert.equal(unblockImpact([0, 0], 6, 4, 14), null); // no finished issues: no estimate
 });
 

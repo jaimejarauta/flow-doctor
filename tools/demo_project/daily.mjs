@@ -6,7 +6,7 @@
 //   node tools/demo_project/daily.mjs [--dry-run] [--force] [--date YYYY-MM-DD] [--days N]
 // --dry-run makes NO network calls: it simulates from the seed data (--days N shows N days in a row). Live runs use JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN.
 import { SPEC, PROJECT, CROSS } from './nova-data.mjs';
-import { connect, ladder, moveTo, linkBlocks, prng, planDay, applyToState, describe, RUNGS } from './lib.mjs';
+import { blockersOf, connect, ladder, moveTo, linkBlocks, prng, planDay, applyToState, describe, RUNGS } from './lib.mjs';
 
 const args = process.argv.slice(2), dry = args.includes('--dry-run'), force = args.includes('--force');
 const val = (f) => args[args.indexOf(f) + 1];
@@ -17,7 +17,7 @@ if (dry) {
   const idxOf = { todo: 0, doing: 1, review: 2, done: 3 };
   const key = new Map(SPEC.map((s, k) => [s.id, `${PROJECT}-${k + 1}`]));
   const state = new Map(SPEC.map((s) => [key.get(s.id), { idx: idxOf[s.st], pinned: s.pinned, skip: s.type === 'Epic',
-    blockers: new Map(s.blockedBy.map((b) => [b === CROSS ? 'DEMO-1' : key.get(b), 'sim'])) }]));
+    blockers: new Map(blockersOf(s.blockedBy.map((b) => ({ type: { name: 'Blocks' }, inwardIssue: { key: b === CROSS ? 'DEMO-1' : key.get(b) }, id: 'sim' })))) }]));
   const days = args.includes('--days') ? +val('--days') : 1;
   console.log('[dry run] no network calls; simulated from the seed data (statuses: ' + RUNGS.join(' > ') + ')');
   for (let d = 0; d < days; d++) {
@@ -40,7 +40,7 @@ const rungs = await ladder(jc);
 const issues = await jc.search(`project = ${PROJECT} AND labels = nova-seed`, ['status', 'issuelinks', 'labels', 'issuetype']);
 const idxOf = (st) => { const i = rungs.indexOf(st.name); return i >= 0 ? i : st.statusCategory.key === 'done' ? rungs.length - 1 : st.statusCategory.key === 'new' ? 0 : 1; };
 const state = new Map(issues.map((it) => [it.key, { idx: idxOf(it.fields.status), pinned: it.fields.labels.includes('nova-pinned'), skip: it.fields.issuetype.name === 'Epic',
-  blockers: new Map(it.fields.issuelinks.filter((l) => l.type.name === 'Blocks' && l.outwardIssue).map((l) => [l.outwardIssue.key, l.id])) }])); // same direction as seed: outwardIssue is the blocker
+  blockers: new Map(blockersOf(it.fields.issuelinks)) }])); // on a GET, inwardIssue is the blocker
 const acts = planDay(state, prng(`${PROJECT}|${date}`), rungs);
 for (const a of acts) {
   if (a.op === 'move') { if (!(await moveTo(jc, a.key, a.to))) { console.warn(`${a.key}: no transition to ${a.to}`); continue; } }

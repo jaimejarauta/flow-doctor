@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { flowReport, forecastFor, throughputWeeks, weeklyThroughput, unblockImpact } from './flow.js';
-import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, paginate, capList } from './core.js';
+import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, standupBrief, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
@@ -79,12 +79,13 @@ async function healthData(p, days) {
   // description is read only here, to find missing links
   const [o, d] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, undefined, deadline)]);
   if (o.unavailable) return { failed: o.error };
-  let impact = null; // needs finished-issue history; without it the actions carry no date estimate
-  if (!d.unavailable) {
+  let impact = null, impactWhy; // needs a complete finished-issue read; otherwise the actions carry no date estimate, and say why
+  if (d.unavailable || d.truncated) impactWhy = d.unavailable ? 'we could not read the finished issues' : 'the finished-issue search was cut';
+  else {
     const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
     impact = (freed, hold) => unblockImpact(weekly, o.issues.length, freed, hold);
   }
-  const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, now });
+  const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, now });
   return { o, d, h, now };
 }
 
@@ -100,17 +101,11 @@ export async function standup({ projectKey: p }) {
   const r = await healthData(p, 7);
   if (!r.h) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] }, r.failed);
   const { h, o, d, now } = r;
+  const changesChecked = !d.unavailable && !d.truncated;
   const changes = recentChanges(o.issues, d.unavailable ? [] : d.issues, now);
-  const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   const stuck = h.stuck.slice(0, 3);
-  const brief = [
-    ...(h.today.length ? h.today.map((t) => t.line ?? `${t.action}. ${t.why}`) : ['Nothing needs unblocking today.']),
-    ...changes.becameBlocked.map((c) => `${c.issue} became blocked by ${c.by} in the last 24 hours.`),
-    ...changes.becameUnblocked.map((c) => `${c.issue} was unblocked in the last 24 hours: ${c.reason}.`),
-    ...(changes.becameBlocked.length + changes.becameUnblocked.length ? [] : ['No issue became blocked or unblocked in the last 24 hours.']),
-    ...stuck.map((s) => `${s.issue} has sat in ${s.status} for ${n(s.days, 'day')}. ${s.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${s.assignee} owns it.`}`),
-    ...(r.o.truncated || h.timedOut ? ['This read was partial, so counts may be low.'] : []),
-  ];
+  const partial = o.truncated || h.timedOut;
+  const brief = standupBrief({ ...h, partial }, changes, { changesChecked });
   return { project: p, partial: o.truncated || h.timedOut, brief, actions: h.today, changes, stuck, score: h.score, openCount: h.openCount };
 }
 

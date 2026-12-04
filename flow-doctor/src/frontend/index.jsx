@@ -127,7 +127,7 @@ const RootBlockers = ({ roots, hidden }) => (
           { content: <Age days={r.idleDays} estimated={r.estimated} /> },
           { content: <Text>{r.frees.join(', ') || 'none alone'}</Text> },
           { content: <Text>{r.blocks.join(', ')}</Text> },
-          { content: <Text>{r.issueDaysWaiting}</Text> },
+          { content: <Text>{r.issueDaysWaiting}{r.blocks.length > r.issueDaysKnown ? ` (unknown for ${r.blocks.length - r.issueDaysKnown})` : ''}</Text> },
         ])}
       />
     ) : <Text>No unresolved blocker chains.</Text>}
