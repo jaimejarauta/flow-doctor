@@ -121,13 +121,18 @@ export function suggestedLinks(open) {
 export function recentChanges(open, done, now = Date.now(), hours = 24) {
   const since = now - hours * 3600000, cache = new Map([...open, ...done].map((i) => [i.key, i]));
   const becameBlocked = [], becameUnblocked = [], stillBlocked = [];
-  for (const i of open) for (const l of linkItems(i)) {
-    if (l.at < since) continue;
-    if (l.added) becameBlocked.push({ issue: i.key, by: l.added });
-    if (l.removed) {
-      const left = maybeBlockers(i, cache); // "unblocked" only when no blocker, open or unchecked, remains
-      if (left.length) stillBlocked.push({ issue: i.key, reason: `its link to ${l.removed} was removed, but it still waits on ${left.join(', ')}` });
-      else becameUnblocked.push({ issue: i.key, reason: `its link to ${l.removed} was removed` });
+  for (const i of open) {
+    // Per blocker, only the net change counts: a link added and removed inside the window is neither blocked nor unblocked.
+    const byBlocker = new Map();
+    for (const l of linkItems(i).filter((x) => x.at >= since).sort((a, b) => a.at - b.at)) { const k = l.added ?? l.removed; byBlocker.set(k, [...(byBlocker.get(k) ?? []), l]); }
+    for (const [k, ev] of byBlocker) {
+      const wasBlocked = Boolean(ev[0].removed), isBlocked = links(i).some((l) => l.inwardIssue.key === k);
+      if (!wasBlocked && isBlocked && !(cache.get(k) && isDone(cache.get(k)))) becameBlocked.push({ issue: i.key, by: k });
+      if (wasBlocked && !isBlocked) {
+        const left = maybeBlockers(i, cache); // "unblocked" only when no blocker, open or unchecked, remains
+        if (left.length) stillBlocked.push({ issue: i.key, reason: `its link to ${k} was removed, but it still waits on ${left.join(', ')}` });
+        else becameUnblocked.push({ issue: i.key, reason: `its link to ${k} was removed` });
+      }
     }
   }
   for (const d of done) {
@@ -169,6 +174,7 @@ export function buildGraph({ open, cache, rootBlockers, now = Date.now(), cap = 
     }
   };
   for (const k of keys) if (!index.has(k)) connect(k);
+  const waitedOn = new Set([...edges.values()].map((e) => e.to));
   const embedded = new Map(open.flatMap((i) => links(i)).map((l) => [l.inwardIssue.key, l.inwardIssue.fields]));
   const nodeFor = (k) => {
     const issue = cache.get(k);
@@ -179,11 +185,12 @@ export function buildGraph({ open, cache, rootBlockers, now = Date.now(), cap = 
     else if (!hasIssue) state = 'hidden';
     else if (openBlockers(issue, cache).length) state = 'blocked';
     else if (maybeBlockers(issue, cache).length) state = 'hidden';
-    else state = 'root';
+    else state = waitedOn.has(k) ? 'root' : 'clear'; // a root is something an open issue waits on; an issue whose blockers are all Done is just clear
     const r = byKey.get(k);
     return {
       key: k, state, loop: loop.has(k), top: k === topKey,
       summary: hasIssue ? String(issue.fields.summary ?? '').slice(0, 90) : null,
+      ...(hasIssue ? {} : { why: cache.has(k) ? 'no-access' : 'not-loaded' }), // why there is no summary: Jira hid it from this user, or we never fetched it
       owner: hasIssue ? ownerOf(issue) : null,
       idleDays: hasIssue ? daysInStatus(issue, now) : null,
       freed: r ? r.frees.length : 0,
@@ -219,15 +226,17 @@ export function standupBrief(h, changes, { changesChecked = true } = {}) {
   if (!changesChecked) unchecked.push('We could not check which blockers finished in the last 24 hours.');
   if (h.partial) unchecked.push('This read was partial, so counts may be low.');
   const gaps = unchecked.length > 0;
+  const loop = h.cycle ? ['Some issues wait on each other in a loop. A person has to break one link.'] : [];
   const moved = [
     ...changes.becameBlocked.map((c) => `${c.issue} became blocked by ${c.by} in the last 24 hours.`),
     ...changes.becameUnblocked.map((c) => `${c.issue} was unblocked in the last 24 hours: ${c.reason}.`),
     ...changes.stillBlocked.map((c) => `${c.issue} changed in the last 24 hours: ${c.reason}.`),
   ];
   return [
-    ...(h.today.length ? h.today.map((t) => t.line ?? `${t.action}. ${t.why}`) : [gaps ? 'No action is clear from what we could read.' : 'Nothing needs unblocking today.']),
+    ...(h.today.length ? h.today.map((t) => t.line ?? `${t.action}. ${t.why}`) : [gaps || h.cycle ? 'No single action is clear from what we could read.' : 'Nothing needs unblocking today.']),
     ...(moved.length ? moved : [gaps ? 'We saw no change in the last 24 hours in what we could read.' : 'No issue became blocked or unblocked in the last 24 hours.']),
     ...h.stuck.slice(0, 3).map((s) => `${s.issue} has sat in ${s.status} for ${n(s.days, 'day')}. ${s.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${s.assignee} owns it.`}`),
+    ...loop,
     ...unchecked,
   ];
 }

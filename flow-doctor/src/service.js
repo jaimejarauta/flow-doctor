@@ -68,8 +68,14 @@ export async function similar({ issueKey: k }) {
 
 /** Projects the user can see, for the map page's picker. */
 export async function projects() {
-  const r = await jira(route`/rest/api/3/project/search?maxResults=100&orderBy=name`);
-  return { projects: (r.values ?? []).map((p) => ({ key: p.key, name: p.name })) };
+  const out = [];
+  for (let at = 0; at < 1000;) { // pages of 100, so a site with many projects is not cut at the first page
+    const r = await jira(route`/rest/api/3/project/search?maxResults=100&startAt=${at}&orderBy=name`);
+    out.push(...(r.values ?? []));
+    if (r.isLast || !r.values?.length) break;
+    at += r.values.length;
+  }
+  return { projects: out.map((p) => ({ key: p.key, name: p.name })) };
 }
 
 // Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.

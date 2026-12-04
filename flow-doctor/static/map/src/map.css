@@ -4,7 +4,7 @@ h2 { margin: 0 0 4px; font-size: 20px; }
 .sum { margin: 0 0 8px; }
 .legend { margin: 0 0 8px; color: var(--ds-text-subtle, #5e6c84); font-size: 12px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-.dot.n-root { background: var(--root); } .dot.n-blocked { background: var(--blocked); } .dot.n-hidden { background: var(--hidden); } .dot.n-done { background: var(--done); } .dot.loopdot { background: var(--loop); }
+.dot.n-root { background: var(--root); } .dot.n-blocked { background: var(--blocked); } .dot.n-hidden { background: var(--hidden); } .dot.n-clear { background: #deebff; border: 1px solid #4c9aff; } .dot.n-done { background: var(--done); } .dot.loopdot { background: var(--loop); }
 .wrap { position: relative; border: 1px solid var(--ds-border, #dfe1e6); border-radius: 6px; background: var(--ds-surface-sunken, #f7f8f9); }
 .map { display: block; width: 100%; height: auto; }
 .edge { stroke: #a5adba; stroke-width: 1.4; fill: none; transition: opacity .2s; }
@@ -12,6 +12,7 @@ h2 { margin: 0 0 4px; font-size: 20px; }
 .arrow { fill: #a5adba; } .arrow.loop { fill: var(--loop); } .arrow.lit { fill: var(--root); }
 .node { cursor: pointer; outline: none; transition: opacity .2s; }
 .node .body { stroke: #fff; stroke-width: 2; transform-box: fill-box; transform-origin: center; }
+.n-clear .body { fill: #deebff; stroke: #4c9aff; }
 .n-root .body { fill: var(--root); } .n-blocked .body { fill: var(--blocked); } .n-done .body { fill: var(--done); opacity: .6; }
 .n-hidden .body { fill: #fff; stroke: var(--hidden); stroke-width: 2.5; stroke-dasharray: 4 3; }
 .in-loop .body { stroke: var(--loop); stroke-width: 3; }

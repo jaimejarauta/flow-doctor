@@ -33,7 +33,7 @@ It is built for AI assistants. It runs as the user inside Atlassian, with no API
 
 The main tool, `project-health`, returns up to three actions for today. Each names an issue, its owner, the issues it frees, and an estimate of how many days sooner the delivery date comes if it is cleared. It also says how long the blocker has held up work, in issue-days. It returns stuck issues, possible duplicates, issues that mention each other without a link, and a health score from 0 to 100.
 
-See the whole blocker web at a glance. The **Blocker map** page draws every blocked issue as a circle. Bigger circles free more issues, loops show in red, and hovering the top root lights up everything it would free. (Custom UI, bundled locally, no external calls.)
+See the whole blocker web at a glance. The **Blocker map** page draws the issues that have blocker links, up to 150, as circles. Bigger circles free more issues, loops show in red, and hovering the top root lights up everything it would free. (Custom UI, bundled locally, no external calls.)
 
 `standup-brief` gives the same view for a spoken stand-up. It adds what became blocked or unblocked in the last 24 hours, in short sentences.
 
@@ -46,7 +46,7 @@ The blocker walk and the ranking run inside the Forge function, so the model get
 
 The health score is 100 minus a penalty for each share of stuck, blocked and duplicate issues. It is a heuristic, and the breakdown shows what cost the points.
 
-92 offline tests run without a Jira site.
+96 offline tests run without a Jira site.
 
 The delivery estimate is simple. We run the seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is the estimate, and the app labels it as one. It is often 0, because a team with plenty of other work loses nothing while it waits.
 

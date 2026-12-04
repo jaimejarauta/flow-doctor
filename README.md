@@ -31,7 +31,7 @@ The same call returns root blockers, stuck issues, possible duplicates and a hea
 
 Many tools draw blocker chains, and many forecast delivery. We join the two. From the chain we pick one root blocker, name its owner, and estimate what clearing it does to the delivery date.
 
-**Blocker map.** The **Blocker map** page (Apps menu in Jira) draws the whole blocker web at a glance. Each circle is an issue. Bigger circles free more issues. Purple is a root blocker, orange is blocked, grey is hidden or unchecked, green is done, and loops are red. The top action's root pulses. Hover it and the issues it frees light up. Click any issue to open it. A table view and a text summary sit under the picture. The page is Custom UI, bundled locally with no CDN and no external calls. It shows at most 150 issues and says "Showing N of M" when it cuts. Forge allows one project page per app, so the map lives in the Apps menu and has its own project picker. To rebuild the bundle, run `npm run build` in `flow-doctor/`; the output in `static/map/dist` is committed.
+**Blocker map.** The **Blocker map** page, in the Jira Apps menu, draws the issues that have blocker links, up to 150, as circles: bigger circles free more issues, loops are red, and hovering the top root lights up what it frees. It is bundled locally with no CDN and no external calls, and it has a table view; rebuild it with `npm run build` in `flow-doctor/`.
 
 | Tool | Answers |
 |---|---|
