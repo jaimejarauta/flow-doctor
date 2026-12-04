@@ -290,6 +290,7 @@ test('frees counts direct dependents across every fetched issue, not just the tr
   const h = await health(issues, { traceLimit: 2 }); // PP-2 itself is never traced
   const r = h.rootBlockers.find((x) => x.key === 'PP-3');
   assert.deepEqual(r.frees, ['PP-2']);
+  assert.ok(r.blocks.includes('PP-2')); // downstream always includes what is freed
   assert.match(h.today.find((t) => t.issue === 'PP-3').why, /frees PP-2/);
 });
 
