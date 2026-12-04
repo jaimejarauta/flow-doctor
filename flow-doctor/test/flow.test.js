@@ -238,3 +238,13 @@ test('unblockImpact: the freed issues join the queue now instead of after the ho
   assert.equal(unblockImpact([3], 6, 4, null), null); // unknown idle time: no estimate
   assert.equal(unblockImpact([0, 0], 6, 4, 14), null); // no finished issues: no estimate
 });
+
+test('a cut finished-issue search is marked estimated and small, never a normal forecast', () => {
+  const done = Array.from({ length: 200 }, (_, i) => mk(`C-${i}`, 60, [[40, 'To Do', 'In Progress'], [1 + Math.floor(i / 50) * 7, 'In Progress', 'Done']], 1 + Math.floor(i / 50) * 7));
+  const open = [mk('O-1', 20, [], null, 'To Do')];
+  const cut = forecastFor(done, open, { now, remaining: 100, doneTruncated: true });
+  assert.equal(cut.estimated, true);
+  assert.equal(cut.sample.small, true);
+  const full = forecastFor(done, open, { now, remaining: 100 });
+  assert.equal(full.estimated, undefined);
+});

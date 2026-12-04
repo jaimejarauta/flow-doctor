@@ -418,7 +418,8 @@ test('healthReport: one wide trace cannot starve the other eight', async () => {
   const h = await healthReport(Object.values(db), async (k) => db[k], { now });
   assert.equal(h.blockedTraced, 9);
   assert.equal(h.rankingSubset, false);
-  assert.equal(h.traceTruncated, true); // the wide one is still cut, and says so
+  assert.equal(h.traceTruncated, false); // memoised leaves cost nothing the second time, so the leftover budget finishes the wide one
+  assert.equal(h.rootBlockers.length, 48);
   for (let i = 2; i <= 9; i++) assert.ok(h.rootBlockers.some((r) => r.key === `R-${i}`));
 });
 test('healthReport: an issue is traced only if its start node was visited; the rest set rankingSubset', async () => {
@@ -485,4 +486,36 @@ test('recentChanges: link added or removed and blockers finished in the last 24 
   assert.deepEqual(c.becameBlocked, [{ issue: 'XX-1', by: 'RR-1' }]);
   assert.deepEqual(c.becameUnblocked.map((x) => x.issue), ['XX-2', 'XX-4']);
   assert.equal(c.becameUnblocked[1].reason, 'DD-9 was finished');
+});
+
+test('healthReport: shared approvals are walked once, so the root that frees 20 still wins', async () => {
+  const approvals = ['AP-1', 'AP-2', 'AP-3', 'AP-4', 'AP-5', 'AP-6'];
+  const db = Object.fromEntries(approvals.map((k) => [k, mk(k, k)]));
+  for (let i = 1; i <= 10; i++) db[`PY-${i}`] = mk(`PY-${i}`, `older ${i}`, { blockedBy: approvals });
+  for (let i = 11; i <= 30; i++) db[`PY-${i}`] = mk(`PY-${i}`, `newer ${i}`, { blockedBy: ['AP-6'] });
+  const open = Object.values(db).filter((i) => i.key.startsWith('PY-'));
+  const calls = [];
+  for (const nodeBudget of [60, 30]) {
+    const h = await healthReport(open, async (k) => { calls.push(k); return db[k]; }, { now, nodeBudget });
+    assert.equal(h.rootBlockers[0].key, 'AP-6');
+    assert.equal(h.rootBlockers[0].frees.length, 20);
+    assert.equal(h.today[0].issue, 'AP-6');
+    assert.equal(h.blockedTraced, 10);
+  }
+});
+test('traceBlockers: a shared memo spends no budget on a subtree it already walked', async () => {
+  const db = { 'AA-1': mk('AA-1', 'a', { blockedBy: ['AA-3'] }), 'AA-2': mk('AA-2', 'b', { blockedBy: ['AA-3'] }), 'AA-3': mk('AA-3', 'c', { blockedBy: ['AA-4'] }), 'AA-4': mk('AA-4', 'root') };
+  const memo = new Map(), budget = { nodes: 5, deadline: Date.now() + 5000 };
+  const a = await traceBlockers('AA-1', async (k) => db[k], { memo, budget }); // AA-1, AA-3, AA-4
+  const b = await traceBlockers('AA-2', async (k) => db[k], { memo, budget }); // AA-2 only: AA-3 comes from the memo
+  assert.deepEqual([a.rootBlockers.map((r) => r.key), b.rootBlockers.map((r) => r.key), budget.nodes, b.truncated], [['AA-4'], ['AA-4'], 1, false]);
+});
+
+test('paginate: a sign-in (401) error propagates so Forge can ask for consent; other failures do not', async () => {
+  const auth = Object.assign(new Error('Authentication Required'), { status: 401 });
+  await assert.rejects(paginate(async () => { throw auth; }, 5), /Authentication Required/);
+  const rate = await paginate(async () => { throw Object.assign(new Error('Jira 429: rate limited, try again shortly'), { status: 429 }); }, 5);
+  assert.deepEqual([rate.unavailable, rate.error], [true, 'Jira 429: rate limited, try again shortly']);
+  const loop = await paginate(async () => ({ issues: [], nextPageToken: 't' }), 3); // empty pages that never end
+  assert.deepEqual([loop.unavailable, loop.truncated], [true, true]);
 });

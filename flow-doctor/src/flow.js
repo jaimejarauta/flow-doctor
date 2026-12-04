@@ -185,6 +185,8 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
     : openTruncated && !explicit
     ? { remaining: n, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
     : forecast(weeklyThroughput(done, weeks, now), n, { now });
+  // A cut history read keeps only the newest weeks, which can look much faster than the whole period. Never present that as a normal forecast.
+  if (doneTruncated && fc.sample) return { ...fc, estimated: true, sample: { ...fc.sample, small: true }, throughputWeeksUsed: weeks };
   return { ...fc, throughputWeeksUsed: weeks };
 }
 

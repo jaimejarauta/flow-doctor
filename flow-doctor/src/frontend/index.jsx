@@ -32,7 +32,7 @@ function useCall(name, payload) {
 
 const Loaded = ({ title, state, retry, children }) => {
   if (state.loading) return <Spinner label={`Loading ${title}`} />;
-  const error = state.error || (state.data?.unavailable && "Couldn't read issues in time, try again");
+  const error = state.error || (state.data?.unavailable && (state.data.message || "Couldn't read issues in time, try again"));
   if (error) {
     return (
       <SectionMessage appearance="error" title={`${title} could not be loaded`}>
@@ -72,6 +72,7 @@ const NothingToUnblock = ({ h }) => {
     ? `${plural(h.unverifiedBlockedCount, 'issue')} ${h.unverifiedBlockedCount === 1 ? 'waits' : 'wait'} on blockers you can't see or that we could not look up. We name no action for ${h.unverifiedBlockedCount === 1 ? 'it' : 'them'}.`
     : '';
   if (!h.blockedCount && hidden) return <EmptyState header="Blocked by issues you can't see" description={hidden} />;
+  if (!h.blockedCount && h.partial) return <EmptyState header="Nothing found in the part we read" description={`We read ${plural(h.fetched, 'open issue')} before the search stopped. Others may be blocked.`} />;
   if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or idle past the threshold." />;
   const why = h.cycle
     ? 'Some wait on each other in a loop, so none is the root. Remove one "is blocked by" link to break it.'
@@ -98,14 +99,19 @@ const UnblockToday = ({ h }) => (
   </Stack>
 );
 
+const FACTORS = { stuck: 'stuck issues', blocked: 'blocked issues', duplicates: 'possible duplicates' };
+const reason = (parts) => {
+  const lost = Object.entries(parts).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  if (!lost.length) return 'No points lost.';
+  const [[top, n], ...rest] = lost;
+  return `Most points were lost to ${FACTORS[top]} (${n} of 100).${rest.length ? ` Also: ${rest.map(([k, v]) => `${FACTORS[k]} (${v})`).join(', ')}.` : ''}`;
+};
+
 const ScoreBreakdown = ({ score, parts }) => (
   <Stack space="space.100">
     <Heading size="medium">Score</Heading>
     <ProgressBar value={score / 100} appearance={score >= 75 ? 'success' : 'default'} />
-    <Text>
-      {score} (rounded) = 100 - {parts.stuck} (stuck) - {parts.blocked} (blocked) - {parts.duplicates} (duplicates).
-      Each term is the share of open issues affected, weighted 50, 30 and 20. Issues with unknown age count as open, never as stuck.
-    </Text>
+    <Text>{reason(parts)} Each factor is the share of open issues affected. Issues with unknown age are never counted as stuck.</Text>
   </Stack>
 );
 
@@ -220,11 +226,12 @@ const Forecast = ({ fc, weeksUsed }) => {
   return (
     <Stack space="space.100">
       <Heading size="medium">Forecast</Heading>
-      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If throughput stays the same and no scope is added, these are the dates (UTC) by which {plural(fc.remaining, 'open issue')} would be done in 50%, 85% and 95% of {fc.trials.toLocaleString('en-US')} simulated runs.</Text>
-      {fc.sample.small && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or active weeks. Treat these dates as rough.</Text></SectionMessage>}
+      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If the team keeps this pace and adds no work, the table shows when the {plural(fc.remaining, 'open issue')} should be done. Each row is the share of {fc.trials.toLocaleString('en-US')} simulated runs that finish by that date.</Text>
+      {fc.estimated && <SectionMessage appearance="warning" title="History was cut"><Text>The search for finished issues stopped at its limit, so this uses only the most recent weeks. The dates may be too optimistic.</Text></SectionMessage>}
+      {fc.sample.small && !fc.estimated && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or active weeks. Treat these dates as rough.</Text></SectionMessage>}
       <Table
-        head={['Confidence', 'Done by', 'Weeks']}
-        rows={[['50%', 'p50'], ['85%', 'p85'], ['95%', 'p95']].map(([label, p]) => [
+        head={['Share of runs', 'Done by (UTC)', 'Weeks']}
+        rows={[['Half (50%)', 'p50'], ['Most (85%)', 'p85'], ['Nearly all (95%)', 'p95']].map(([label, p]) => [
           { content: <Text>{label}</Text> }, { content: <Text>{when(fc.confidence?.[p])}</Text> }, { content: <Text>{fc.weeks?.[p] ?? '-'}</Text> },
         ])}
       />
@@ -250,7 +257,7 @@ const App = () => {
     <Stack space="space.200">
       <Inline space="space.150" alignBlock="center" spread="space-between">
         <Inline space="space.150" alignBlock="center">
-          {health.data && !health.data.unavailable && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100</Lozenge>}
+          {health.data && !health.data.unavailable && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100{health.data.partial ? ' (partial read)' : ''}</Lozenge>}
           {health.data && !health.data.unavailable && <Text>{plural(health.data.openCount, 'open issue')}</Text>}
         </Inline>
         <Select

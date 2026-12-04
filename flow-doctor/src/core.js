@@ -151,8 +151,10 @@ async function fetchInto(cache, getIssue, key, deadline = Infinity) {
  * opts.cache (Map) and opts.budget ({nodes, deadline}) can be shared across calls.
  * 403/404 (no permission / not visible) => node {restricted:true}; repeated nodes are emitted once.
  */
-export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Date.now(), cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 } } = {}) {
+export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Date.now(), cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 }, memo = new Map() } = {}) {
+  // memo (shared across traces): a finished subtree is walked once. Later traces reuse its roots and spend no budget on it.
   const roots = new Map(), restricted = new Set(), expanded = new Map(); // key -> node, so a repeat keeps its done flag
+  const below = new Map(), belowRestricted = new Map(); // key -> roots / restricted keys found anywhere under that node
   let cycle = false, truncated = false;
   const fetch = (key) => fetchInto(cache, getIssue, key, budget.deadline);
   async function visit(key, depth, path) {
@@ -161,20 +163,32 @@ export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Dat
     // A node whose subtree was cut is expanded again when a shorter path reaches it, so link order cannot hide a reachable root.
     // `cut` marks a node whose subtree was cut anywhere (depth, budget, time), not only the node itself.
     if (seen && !(seen.node.cut && depth < seen.depth)) return { key, seeAbove: true, done: seen.node.done, cut: seen.node.cut };
+    const m = memo.get(key);
+    if (m) {
+      below.set(key, m.roots); belowRestricted.set(key, m.restricted);
+      m.roots.forEach((v, k) => roots.set(k, v));
+      m.restricted.forEach((k) => restricted.add(k));
+      return { key, seeAbove: true, done: m.done, cut: false };
+    }
     if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
     budget.nodes--;
     const issue = await fetch(key);
     if (issue === TIMEOUT) { truncated = true; return { key, truncated: true }; }
-    if (!issue) { restricted.add(key); return { key, restricted: true }; }
+    if (!issue) { restricted.add(key); below.set(key, new Map()); belowRestricted.set(key, new Set([key])); return { key, restricted: true }; }
     const node = { key, summary: issue.fields.summary, status: issue.fields.status?.name, done: isDone(issue), blockedBy: [] };
     expanded.set(key, { node, depth });
-    if (node.done) return node;
+    if (node.done) { memo.set(key, { done: true, roots: new Map(), restricted: new Set() }); return node; }
     const all = maybeBlockers(issue, cache);
     const next = depth >= maxDepth ? [] : all;
     if (depth >= maxDepth && all.length) { truncated = true; node.truncated = true; }
     for (const k of next) node.blockedBy.push(await visit(k, depth + 1, [...path, key]));
     node.cut = Boolean(node.truncated || node.blockedBy.some((c) => c.cut || c.truncated));
-    if (!node.truncated && node.blockedBy.every((c) => c.done) && depth > 0) roots.set(key, blockerDetail(issue, now));
+    const mine = new Map(), mineR = new Set();
+    for (const c of node.blockedBy) { below.get(c.key)?.forEach((v, k) => mine.set(k, v)); belowRestricted.get(c.key)?.forEach((k) => mineR.add(k)); }
+    if (!node.truncated && node.blockedBy.every((c) => c.done) && depth > 0) { roots.set(key, blockerDetail(issue, now)); mine.set(key, blockerDetail(issue, now)); }
+    below.set(key, mine); belowRestricted.set(key, mineR);
+    node.cyc = node.blockedBy.some((c) => c.cycle || c.cyc); // a subtree that touches a loop is not reusable
+    if (!node.cut && !node.cyc && depth > 0) memo.set(key, { done: false, roots: mine, restricted: mineR });
     return node;
   }
   const tree = await visit(rootKey, 0, []);
@@ -277,10 +291,11 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   // Each traced issue gets a fair share of the node budget, so one long chain cannot starve the rest. Unspent nodes are pooled for a second pass over the cut traces.
   let spare = nodeBudget;
   const share = Math.max(1, Math.floor(nodeBudget / Math.max(1, Math.min(traceLimit, blockedAll.length))));
+  const memo = new Map();
   const run = async (b, nodes) => {
     const budget = { nodes: Math.min(nodes, spare), deadline };
     const start = budget.nodes;
-    const r = await traceBlockers(b.key, getIssue, { cache, budget, now });
+    const r = await traceBlockers(b.key, getIssue, { cache, budget, now, memo });
     spare -= start - budget.nodes;
     return r;
   };
@@ -349,13 +364,16 @@ export async function paginate(fetchPage, maxPages = 5, deadline = Infinity) {
   let token, pages = 0, error;
   do {
     let r;
-    try { r = await raceDeadline(() => fetchPage(token), deadline); } catch (e) { r = TIMEOUT; error = e.message; } // a failed page is a cut search, never an empty project
-    if (r === TIMEOUT) return { issues, pages, truncated: true, unavailable: pages === 0, error }; // the page in flight is abandoned, and the result says it is cut
+    try { r = await raceDeadline(() => fetchPage(token), deadline); } catch (e) {
+      if (e.status === 401) throw e; // Forge shows its consent prompt only when this error is not caught
+      r = TIMEOUT; error = e.message; // any other failed page is a cut search, never an empty project
+    }
+    if (r === TIMEOUT) return { issues, pages, truncated: true, unavailable: !issues.length, error }; // the page in flight is abandoned, and the result says it is cut
     issues.push(...(r.issues ?? []));
     token = r.nextPageToken;
     pages++;
   } while (token && pages < maxPages && Date.now() < deadline); // out of time: stop, and say so through `truncated`
-  return { issues, pages, truncated: Boolean(token), unavailable: false };
+  return { issues, pages, truncated: Boolean(token), unavailable: Boolean(token) && !issues.length }
 }
 
 /** Cap a list and say so: {items, total, returned, truncated}. */
