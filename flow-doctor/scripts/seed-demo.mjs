@@ -35,7 +35,7 @@ for (const i of fx.issues) {
   keys[i.id] = (await call('POST', '/issue', { fields })).key;
 }
 for (const [blocked, blocker] of fx.links)
-  await call('POST', '/issueLink', { type: { name: 'Blocks' }, inwardIssue: { key: keys[blocked] }, outwardIssue: { key: keys[blocker] } });
+  await call('POST', '/issueLink', { type: { name: 'Blocks' }, inwardIssue: { key: keys[blocker] }, outwardIssue: { key: keys[blocked] } });
 // Move issues along the workflow by status CATEGORY (works for software and service-management workflows):
 // status 1 = in progress (indeterminate), 2 = done. Walks up to 4 transitions, preferring the target category.
 const wantCat = [null, 'indeterminate', 'done'];
