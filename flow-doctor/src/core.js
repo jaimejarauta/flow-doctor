@@ -196,6 +196,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   }
   // Direct frees over every fetched open issue (not just the traced sample): X is freed by clearing R when R is its only blocker still standing, hidden ones included.
   for (const root of Object.values(rootMap)) root.frees = blockedAll.filter((i) => { const m = maybeBlockers(i, cache); return m.length === 1 && m[0] === root.key; }).map((i) => i.key);
+  for (const root of Object.values(rootMap)) root.blocks = [...new Set([...root.blocks, ...root.frees])]; // downstream always includes what is freed
   // Most issues freed first, then most downstream; ties go to the one that has sat longest (unknown age last).
   const rootBlockers = Object.values(rootMap).sort((a, b) => b.frees.length - a.frees.length || b.blocks.length - a.blocks.length || (b.idleDays ?? -1) - (a.idleDays ?? -1));
   const dupAll = duplicateSuspects(open, Infinity);
