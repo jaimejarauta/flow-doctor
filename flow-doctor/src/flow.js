@@ -148,14 +148,21 @@ export function throughputWeeks(done, truncated, now = Date.now(), open = []) {
  * doneTruncated: history fetch hit the page budget, so only the newest weeks are trusted;
  * openTruncated: backlog size is a lower bound, so the default forecast is withheld.
  */
-export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
-  const stats = cycleStats(done, now);
+/** The forecast for the open backlog, shared by flow-metrics and forecast-delivery. The history window comes from the oldest created issue among done and open, whether or not `remaining` is passed. */
+export function forecastFor(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
   const weeks = throughputWeeks(done, doneTruncated, now, open);
   const explicit = remaining != null; // an omitted size is a lower bound when the open search was capped; an explicit one is trusted
   const n = explicit ? remaining : open.length;
   const fc = openTruncated && !explicit
     ? { remaining: n, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
-    : { ...forecast(weeklyThroughput(done, weeks, now), n, { now }), throughputWeeksUsed: weeks };
+    : forecast(weeklyThroughput(done, weeks, now), n, { now });
+  return { ...fc, throughputWeeksUsed: weeks };
+}
+
+export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
+  const stats = cycleStats(done, now);
+  const fc = forecastFor(done, open, { now, remaining, doneTruncated, openTruncated });
+  const weeks = fc.throughputWeeksUsed;
   const agingAll = agingWip(open, stats, now);
   return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
 }

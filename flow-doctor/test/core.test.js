@@ -353,5 +353,46 @@ test('lookups run a few at a time and stop at the deadline, flagged timedOut', a
 test('paginate stops at the deadline and says so', async () => {
   const pages = { undefined: { issues: [1], nextPageToken: 'a' }, a: { issues: [2], nextPageToken: 'b' }, b: { issues: [3] } };
   const r = await paginate(async (t) => pages[t], 5, Date.now() - 1);
-  assert.deepEqual([r.issues, r.truncated], [[1], true]);
+  assert.deepEqual([r.issues, r.truncated], [[], true]); // the page in flight is abandoned
+});
+
+test('a Jira call in flight cannot push the call past the budget: 20 ms budget, 60 ms mock', async () => {
+  const slow = (v) => new Promise((r) => setTimeout(r, 60, v));
+  const t0 = Date.now();
+  const p = await paginate(async () => slow({ issues: [1] }), 5, Date.now() + 20);
+  assert.ok(Date.now() - t0 < 50, `took ${Date.now() - t0} ms`);
+  assert.deepEqual([p.issues, p.truncated], [[], true]); // the cut page says truncated
+  const bare = { type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: 'SL-9' } };
+  const a = mk('SL-1', 'waits', { changed: '2026-11-29T00:00:00Z' }); a.fields.issuelinks = [bare];
+  const t1 = Date.now();
+  const h = await healthReport([a], async (k) => slow(mk(k, k, { done: true })), { now, deadline: Date.now() + 20 });
+  assert.ok(Date.now() - t1 < 50, `took ${Date.now() - t1} ms`);
+  assert.equal(h.timedOut, true);
+  assert.equal(h.unverifiedBlockedCount, 1); // the lookup never finished, so it is unverified, not "free"
+  const tr = await traceBlockers('SL-1', async (k) => slow(mk(k, k, { done: true })), { budget: { nodes: 50, deadline: Date.now() + 20 }, cache: new Map([['SL-1', a]]) });
+  assert.equal(tr.truncated, true);
+});
+
+test('trace slots go to issues still blocked after verification: first 10 blockers are Done, the 11th is traced', async () => {
+  const bare = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k, fields: { status: { statusCategory: { key: 'indeterminate' } } } } }); // links claim "open"
+  const issues = Array.from({ length: 11 }, (_, n) => { const i = mk(`V-${n}`, `w${n}`, { changed: '2026-11-29T00:00:00Z' }); i.fields.issuelinks = [bare(n < 10 ? `D-${n}` : 'R-1')]; return i; });
+  const db = Object.fromEntries([...Array.from({ length: 10 }, (_, n) => [`D-${n}`, mk(`D-${n}`, `done ${n}`, { done: true })]), ['R-1', root('R-1')]]);
+  const h = await healthReport(issues, async (k) => db[k], { now });
+  assert.equal(h.blockedCount, 1);
+  assert.equal(h.today[0]?.issue, 'R-1');
+  assert.deepEqual([h.blockedTraced, h.rankingSubset], [1, false]);
+  const many = Array.from({ length: 12 }, (_, n) => { const i = mk(`M-${n}`, `w${n}`, { changed: '2026-11-29T00:00:00Z' }); i.fields.issuelinks = [bare('R-1')]; return i; });
+  const m = await healthReport(many, async (k) => db[k], { now, traceLimit: 10 });
+  assert.deepEqual([m.blockedCount, m.blockedTraced, m.rankingSubset], [12, 10, true]);
+});
+
+test('hidden blockers never read as "open" in the action text, and are exposed as waitingOnHidden', async () => {
+  const bare = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k } });
+  const a = mk('HT-1', 'visible + hidden', { changed: '2026-11-29T00:00:00Z' }); a.fields.issuelinks = [bare('HT-3'), bare('HT-9')];
+  const get = async (k) => { if (k === 'HT-9') throw Object.assign(new Error('x'), { status: 404 }); return root(k); };
+  const h = await healthReport([a, root('HT-3')], get, { now });
+  const t = h.today[0];
+  assert.deepEqual([t.issue, t.unblocks, t.waitingOnHidden], ['HT-3', [], ['HT-1']]);
+  assert.match(t.why, /hidden or unverifiable/);
+  assert.doesNotMatch(t.why, /other open/);
 });

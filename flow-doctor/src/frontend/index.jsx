@@ -67,11 +67,15 @@ const Table = ({ head, rows }) => (
 // ---- Health tab ----
 
 const NothingToUnblock = ({ h }) => {
+  const hidden = h.unverifiedBlockedCount > 0
+    ? `${plural(h.unverifiedBlockedCount, 'issue')} ${h.unverifiedBlockedCount === 1 ? 'waits' : 'wait'} on issues you can't see or that could not be looked up, so no action can be named for ${h.unverifiedBlockedCount === 1 ? 'it' : 'them'}.`
+    : '';
+  if (!h.blockedCount && hidden) return <EmptyState header="Blocked by issues you can't see" description={hidden} />;
   if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or has been idle past the threshold." />;
   const why = h.cycle
     ? 'Some of them wait on each other in a loop, so no single issue is the root. Remove one of the "is blocked by" links to break it.'
     : 'Their blockers are hidden by your permissions or were cut at the trace limit, so no root blocker could be named.';
-  return <EmptyState header="No single blocker to clear" description={`${plural(h.blockedCount, 'issue')} blocked. ${why}`} />;
+  return <EmptyState header="No single blocker to clear" description={`${plural(h.blockedCount, 'issue')} blocked. ${why} ${hidden}`.trim()} />;
 };
 
 const UnblockToday = ({ h }) => (

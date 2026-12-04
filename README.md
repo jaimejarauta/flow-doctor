@@ -64,7 +64,8 @@ The MCP call `project-health` on the same project returns the same action in `to
 
 | You see | It means |
 |---|---|
-| Nothing to unblock | No open issue is blocked, and none is idle past the threshold. |
+| Nothing to unblock | No open issue is blocked, and none is idle past the threshold. Never shown when some issues wait on hidden blockers. |
+| Blocked by issues you can't see | Issues wait on blockers hidden by permissions or that could not be looked up in time. No action is named for them, and they are not counted as blocked. |
 | No single blocker to clear | Issues are blocked but no root was found: they wait on each other in a loop (break a link), or their blockers are hidden by permissions or cut at the trace limit. |
 | History: N complete, N truncated, N missing | Only complete history counts toward stuck. Truncated history gives an upper-bound age, missing history gives none. Both still count as open. |
 | No usable cycle-time sample yet | No finished issue whose history shows work starting. The forecast needs only completion dates, so it can still appear. |
