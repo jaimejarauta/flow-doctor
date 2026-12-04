@@ -5,7 +5,7 @@ description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for
 
 # Flow Doctor
 
-Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
+Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
 
 ## Setup
 1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client.
@@ -17,6 +17,7 @@ Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). The
 |---|---|
 | What do we unblock today? | `project-health(projectKey, days?)` |
 | Why is X late? | `trace-blockers(issueKey)` |
+| Give me the stand-up | `standup-brief(projectKey)` |
 | What is idle? | `find-stuck-issues(projectKey, days?)` |
 | Is X a duplicate? | `find-similar-issues(issueKey)` |
 | Where does time go? | `flow-metrics(projectKey)` |
@@ -27,6 +28,12 @@ Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). The
 2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points. The score is rounded and the terms are approximate.
 3. For one action that needs detail, call `trace-blockers(issueKey=<an issue it unblocks>)`.
 Use `days=3` for a fast team.
+
+## Stand-up brief
+1. `standup-brief(projectKey="PAY")`. Read `brief` aloud, in order. Each sentence is short and complete: the actions first, then what became blocked or unblocked in the last 24 hours, then the top stuck issues.
+2. `actions` holds the same actions in full. `line` is the spoken sentence. `deliveryImpactDays` is an estimate of how many days sooner the 85% date comes if that blocker is cleared. Say "estimate" and relay `deliveryImpactCaveat` once. `null` means no estimate. `0` means the team has other work meanwhile.
+3. `issueDaysWaiting` is the sum of the days the issues behind a blocker have waited, where the history is known. Say "has held up work for about N issue-days".
+4. `project-health` also returns `suggestedLinks`: open issues that mention another open issue without a link. Say "D-12 mentions D-4 but they are not linked" and ask a person to link them. Do not call them blockers.
 
 ## Why is PAY-123 late
 1. `trace-blockers(issueKey="PAY-123")`. `rootBlockers` are the unresolved issues at the end of each chain, each with `assignee`, `status` and `idleDays`. Lead with the root that has an owner problem (`UNASSIGNED`) or the longest idle time.

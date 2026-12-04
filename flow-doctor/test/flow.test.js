@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { timeline, cycleStats, agingWip, weeklyThroughput, forecast, flowReport, forecastFor } from '../src/flow.js';
+import { unblockImpact, timeline, cycleStats, agingWip, weeklyThroughput, forecast, flowReport, forecastFor } from '../src/flow.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const d = (n) => new Date(now - n * 86400000).toISOString(); // n days ago
@@ -230,4 +230,11 @@ test('a stalled open search gives no forecast, never a rosier one', () => {
   // a cut search that did return issues keeps the window set by the oldest of them
   const cut = forecastFor(done, [mk('O-1', 85, [], null, 'To Do')], { now, remaining: 5, openTruncated: true });
   assert.equal(cut.throughputWeeksUsed, 12);
+});
+
+test('unblockImpact: the freed issues join the queue now instead of after the hold', () => {
+  assert.equal(unblockImpact([3], 6, 4, 28), 28); // 6 items at 3 a week: 2 weeks, against 6 weeks with 4 held for 4 weeks
+  assert.equal(unblockImpact([1], 10, 2, 14), 0); // plenty of other work: the date does not move
+  assert.equal(unblockImpact([3], 6, 4, null), null); // unknown idle time: no estimate
+  assert.equal(unblockImpact([0, 0], 6, 4, 14), null); // no finished issues: no estimate
 });

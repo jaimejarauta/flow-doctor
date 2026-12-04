@@ -2,7 +2,7 @@
 
 **Project name:** Flow Doctor
 
-**Tagline:** Ask what to unblock today and get up to three named actions from your Jira data.
+**Tagline:** Fix this blocked issue first: it frees two others, Ana owns it, and it moves your delivery date.
 
 **Category:** Apps for Software Teams (issue triage)
 
@@ -25,13 +25,17 @@ Jira shows each ticket. It does not show that two of them wait on the same secur
 
 
 ### What it does
-Flow Doctor names the blocked issue to clear first, and the person to ask.
+Fix D-6 today. It frees 2 issues, Ana owns it, and clearing it brings the delivery date about a week closer. (Illustrative, with made-up owners.)
+
+That is the answer Flow Doctor gives. It names the blocked issue to clear first, and the person to ask.
 
 Three terms. An issue is a Jira ticket. A root blocker is an open issue that others wait on and that waits on nothing open itself. An issue is freed when clearing the root blocker leaves it with no open blocker.
 
-It comes in two forms. Six read-only tools run on the Atlassian MCP server, for Rovo and any MCP client. The same data also appears on a **Flow health** project page in Jira, in two tabs: Health, and Flow and forecast.
+It is built for AI assistants. It runs as the user inside Atlassian, with no API tokens, and no data leaves Atlassian. Seven read-only tools run on the Atlassian MCP server, for Rovo and any MCP client. The same data also appears on a **Flow health** project page in Jira, in two tabs: Health, and Flow and forecast.
 
-The main tool, `project-health`, returns up to three actions for today. Each names an issue, its owner, and the issues it frees. For example: "Ask Ana to clear D-6. Clearing it frees D-5. D-4 stays blocked until D-5 is done." (Illustrative, with made-up owners.) It also returns stuck issues, possible duplicates, and a health score from 0 to 100.
+The main tool, `project-health`, returns up to three actions for today. Each names an issue, its owner, the issues it frees, and an estimate of how many days sooner the delivery date comes if it is cleared. It also says how long the blocker has held up work, in issue-days. It returns stuck issues, possible duplicates, issues that mention each other without a link, and a health score from 0 to 100.
+
+`standup-brief` gives the same view for a spoken stand-up. It adds what became blocked or unblocked in the last 24 hours, in short sentences.
 
 Five narrower tools cover the rest: `trace-blockers`, `find-stuck-issues`, `find-similar-issues`, `flow-metrics` (cycle time, waiting time, where work piles up) and `forecast-delivery` (delivery dates simulated from past weekly throughput).
 
@@ -42,7 +46,9 @@ The blocker walk and the ranking run inside the Forge function, so the model get
 
 The health score is 100 minus a penalty for each share of stuck, blocked and duplicate issues. It is a heuristic, and the breakdown shows what cost the points.
 
-72 offline tests run without a Jira site.
+81 offline tests run without a Jira site.
+
+The delivery estimate is simple. We run the seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is the estimate, and the app labels it as one. It is often 0, because a team with plenty of other work loses nothing while it waits.
 
 
 ### Meeting the technical requirement
@@ -50,9 +56,13 @@ The manifest has `rovo:mcp`, `action`, `function` and `jira:projectPage` modules
 
 
 ### Bonus: Best app with Atlassian MCP
-The six tools are the product. The project page is a second client of the same functions.
+The seven tools are the product. The project page is a second client of the same functions.
 
-`skill.md` is an open-source skill for other agents. It maps questions to tools, gives four playbooks, and says what an agent must tell the user when data is missing or partial.
+`skill.md` is an open-source skill for other agents. It maps questions to tools, gives five playbooks, and says what an agent must tell the user when data is missing or partial.
+
+
+### How it differs
+Blocker apps show chains but give no action and no date. Flow apps forecast but ignore blockers. Rovo lists tickets in a Blocked status but does not find the root. Flow Doctor joins the three, as a short to-do list rather than a dashboard.
 
 
 ### Challenges
@@ -82,6 +92,8 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 - Ranking traces the first 10 blocked issues.
 - Blockers the user cannot see are reported as unverified, not counted as blocking.
 - Duplicate detection compares words, not meaning.
+- The delivery impact is an estimate from a simple model. It is often 0, and it is missing for a project with no finished issues.
+- Missing links are found only by key mentions in fetched open issues.
 - A new project has no history. Stuck counts and forecasts stay thin until issues age and resolve.
 - Each call stops after 20 seconds and returns what it has, marked partial.
 

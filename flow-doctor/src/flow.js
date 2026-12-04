@@ -132,6 +132,32 @@ export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = D
   return { remaining, trials, dateBasis: 'UTC', sample: { completed, weeks: weekly.length, nonzeroWeeks, small: completed < 8 || nonzeroWeeks < 4 || weekly.length < 4 }, weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, horizonWeeks: maxWeeks, beyondHorizonPct: Math.round((100 * unfinished) / trials), capped: weeks.p95 == null };
 }
 
+/**
+ * Estimate of how much clearing one blocker moves the 85% finish date, in days. null when it cannot be told.
+ * Same seeded draws for both runs. Without the fix, the `freed` issues join the work queue only after `holdDays`; with it, they join now.
+ * The team can only finish what is workable, so when it has plenty of other work the date does not move.
+ */
+export function unblockImpact(weekly, remaining, freed, holdDays, { trials = 2000, seed = 42, maxWeeks = 104 } = {}) {
+  if (!weekly.some((x) => x > 0) || !(remaining > 0) || !(freed > 0) || holdDays == null) return null;
+  const holdWeeks = Math.max(1, Math.ceil(holdDays / 7));
+  const p85 = (hold) => {
+    const res = [];
+    for (let t = 0; t < trials; t++) {
+      const rnd = mulberry32(seed + t);
+      let left = remaining, ready = remaining - freed, held = freed, w = 0;
+      while (left > 0 && w < maxWeeks) {
+        if (w >= hold) { ready += held; held = 0; }
+        const done = Math.min(weekly[Math.floor(rnd() * weekly.length)], ready);
+        ready -= done; left -= done; w++;
+      }
+      res.push(left > 0 ? Infinity : w);
+    }
+    return percentile(res.sort((a, b) => a - b), 85);
+  };
+  const [base, fixed] = [p85(holdWeeks), p85(0)];
+  return Number.isFinite(base) && Number.isFinite(fixed) ? Math.max(0, base - fixed) * 7 : null;
+}
+
 /** History window in weeks: 12, or only the span actually fetched when the fetch was cut off (newest-first). */
 export function throughputWeeks(done, truncated, now = Date.now(), open = []) {
   const cs = done.map(completedAt).filter((c) => c != null);

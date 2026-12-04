@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
+import { suggestedLinks, recentChanges, stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const mk = (key, summary, o = {}) => ({ key, fields: { summary, created: '2026-11-01T00:00:00Z', status: { name: o.status ?? 'In Progress', statusCategory: { key: o.done ? 'done' : 'indeterminate' } }, assignee: o.assignee, issuelinks: (o.blockedBy ?? []).map((k) => ({ type: { inward: 'is blocked by' }, inwardIssue: { key: k } })) }, changelog: o.changed ? { histories: [{ created: o.changed, items: [{ field: 'status' }] }] } : undefined });
@@ -427,4 +427,62 @@ test('healthReport: an issue is traced only if its start node was visited; the r
   assert.equal(h.blockedTraced, 5);
   assert.equal(h.blockedCount, 9);
   assert.equal(h.rankingSubset, true);
+});
+
+const linkLog = (created, toString, fromString) => ({ created, items: [{ field: 'Link', toString, fromString }] });
+test('health: impact, cost of delay and the spoken line for the top action', async () => {
+  const db = {
+    'RR-1': mk('RR-1', 'Approve review', { changed: '2026-11-21T00:00:00Z', assignee: { displayName: 'Ana' } }),
+    'XX-1': { ...mk('XX-1', 'one', { blockedBy: ['RR-1'] }), changelog: { histories: [linkLog('2026-11-20T00:00:00Z', 'This issue is blocked by RR-1')] } },
+    'XX-2': mk('XX-2', 'two', { blockedBy: ['RR-1'], changed: '2026-11-26T00:00:00Z' }),
+  };
+  const calls = [];
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now, impact: (f, hold) => { calls.push([f, hold]); return 14; } });
+  const t = h.today[0];
+  assert.deepEqual(calls, [[2, 10]]);
+  assert.equal(t.issueDaysWaiting, 11 + 30); // XX-1 since the link was added, XX-2 since creation (complete history)
+  assert.equal(t.deliveryImpactDays, 14);
+  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer (estimate). It has held up work for about 41 issue-days.');
+  assert.match(t.deliveryImpactCaveat, /^Estimate:/);
+  const none = await healthReport(Object.values(db), async (k) => db[k], { now });
+  assert.equal(none.today[0].deliveryImpactDays, null);
+  assert.match(none.today[0].deliveryImpactCaveat, /No date estimate/);
+});
+test('health: equal roots are ranked by issue-days waiting before idle time', async () => {
+  const db = {
+    'RR-1': mk('RR-1', 'old blocker', { changed: '2026-11-01T00:00:00Z' }),
+    'RR-2': mk('RR-2', 'newer blocker', { changed: '2026-11-26T00:00:00Z' }),
+    'XX-1': { ...mk('XX-1', 'fresh', { blockedBy: ['RR-1'], changed: '2026-11-29T00:00:00Z' }), fields: { ...mk('XX-1', 'fresh', { blockedBy: ['RR-1'] }).fields, created: '2026-11-29T00:00:00Z' } },
+    'XX-2': mk('XX-2', 'waiting', { blockedBy: ['RR-2'], changed: '2026-11-05T00:00:00Z' }),
+  };
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now });
+  assert.deepEqual(h.rootBlockers.map((r) => r.key), ['RR-2', 'RR-1']);
+});
+test('suggestedLinks: unlinked mentions, "blocked by" text, ADF descriptions, unknown keys ignored', () => {
+  const adf = (t) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+  const issues = [
+    mk('AA-1', 'Needs API from AA-2'),
+    mk('AA-2', 'API'),
+    { ...mk('AA-3', 'Report'), fields: { ...mk('AA-3', 'Report').fields, description: adf('Waiting on AA-2 before we can start') } },
+    mk('AA-4', 'See CVE-2024-1234 and AA-9'),
+    mk('AA-5', 'Linked already AA-2', { blockedBy: ['AA-2'] }),
+  ];
+  const r = suggestedLinks(issues);
+  assert.deepEqual(r.map((x) => [x.issue, x.mentions, x.kind]), [['AA-3', 'AA-2', 'blocked-by'], ['AA-1', 'AA-2', 'mentions']]);
+  assert.equal(r[1].message, 'AA-1 mentions AA-2, but they are not linked');
+});
+test('recentChanges: link added or removed and blockers finished in the last 24 hours', () => {
+  const h = (n) => new Date(now - n * 3600000).toISOString();
+  const withLog = (key, ...hist) => ({ ...mk(key, key), changelog: { histories: hist } });
+  const open = [
+    withLog('XX-1', linkLog(h(2), 'This issue is blocked by RR-1')),
+    withLog('XX-2', linkLog(h(3), null, 'This issue is blocked by RR-2')),
+    withLog('XX-3', linkLog(h(120), 'This issue is blocked by RR-3')),
+    mk('XX-4', 'waits on a finished blocker', { blockedBy: ['DD-9'] }),
+  ];
+  const done = [{ key: 'DD-9', fields: { summary: 'd', resolutiondate: h(1), status: { statusCategory: { key: 'done' } } } }];
+  const c = recentChanges(open, done, now);
+  assert.deepEqual(c.becameBlocked, [{ issue: 'XX-1', by: 'RR-1' }]);
+  assert.deepEqual(c.becameUnblocked.map((x) => x.issue), ['XX-2', 'XX-4']);
+  assert.equal(c.becameUnblocked[1].reason, 'DD-9 was finished');
 });

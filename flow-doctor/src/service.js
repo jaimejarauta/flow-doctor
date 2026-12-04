@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
-import { flowReport, forecastFor } from './flow.js';
-import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
+import { flowReport, forecastFor, throughputWeeks, weeklyThroughput, unblockImpact } from './flow.js';
+import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
@@ -66,12 +66,44 @@ export async function similar({ issueKey: k }) {
   return { issueKey: k, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, matches: c.items };
 }
 
+// Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.
+async function healthData(p, days) {
+  const deadline = Date.now() + BUDGET_MS;
+  const now = Date.now();
+  // description is read only here, to find missing links
+  const [o, d] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, undefined, deadline)]);
+  if (o.unavailable) return null;
+  let impact = null; // needs finished-issue history; without it the actions carry no date estimate
+  if (!d.unavailable) {
+    const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
+    impact = (freed, hold) => unblockImpact(weekly, o.issues.length, freed, hold);
+  }
+  const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, now });
+  return { o, d, h, now };
+}
+
 export async function health({ projectKey: p, days = 7 }) {
-  const deadline = Date.now() + BUDGET_MS; // covers the search and the blocker lookups together
-  const { issues, truncated, unavailable } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', deadline);
-  if (unavailable) return UNAVAILABLE({ score: null, today: [] });
-  const h = await healthReport(issues, getIssue, { minDays: nDays(days), deadline });
-  return { fetched: issues.length, ...h, partial: truncated || h.timedOut };
+  const r = await healthData(p, days);
+  if (!r) return UNAVAILABLE({ score: null, today: [] });
+  return { fetched: r.o.issues.length, ...r.h, partial: r.o.truncated || r.h.timedOut };
+}
+
+export async function standup({ projectKey: p }) {
+  const r = await healthData(p, 7);
+  if (!r) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] });
+  const { h, o, d, now } = r;
+  const changes = recentChanges(o.issues, d.unavailable ? [] : d.issues, now);
+  const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const stuck = h.stuck.slice(0, 3);
+  const brief = [
+    ...(h.today.length ? h.today.map((t) => t.line ?? `${t.action}. ${t.why}`) : ['Nothing needs unblocking today.']),
+    ...changes.becameBlocked.map((c) => `${c.issue} became blocked by ${c.by} in the last 24 hours.`),
+    ...changes.becameUnblocked.map((c) => `${c.issue} was unblocked in the last 24 hours: ${c.reason}.`),
+    ...(changes.becameBlocked.length + changes.becameUnblocked.length ? [] : ['No issue became blocked or unblocked in the last 24 hours.']),
+    ...stuck.map((s) => `${s.issue} has sat in ${s.status} for ${n(s.days, 'day')}. ${s.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${s.assignee} owns it.`}`),
+    ...(r.o.truncated || h.timedOut ? ['This read was partial, so counts may be low.'] : []),
+  ];
+  return { project: p, partial: o.truncated || h.timedOut, brief, actions: h.today, changes, stuck, score: h.score, openCount: h.openCount };
 }
 
 // Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.

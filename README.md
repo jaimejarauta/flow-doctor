@@ -1,6 +1,8 @@
 # Flow Doctor
 
-Flow Doctor tells a Jira team which blocked issue to clear first, and who to ask. It is a Forge app. It runs as six read-only MCP tools (`rovo:mcp`) for Rovo and any MCP client, and as a **Flow health** project page for people who do not use an agent.
+Fix D-6 today. It frees 2 issues, Ana owns it, and clearing it brings the delivery date about a week closer.
+
+That is the kind of answer Flow Doctor gives a Jira team. It is a Forge app, built for AI assistants. It runs as seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or any MCP client. It also has a **Flow health** project page for people who do not use an agent. It runs as the signed-in user inside Atlassian, with no API tokens, and no data leaves Atlassian.
 
 The page looks like Jira. It uses UI Kit components and Atlassian design tokens, with status in lozenges and data in plain tables.
 
@@ -11,15 +13,25 @@ Terms used below. An issue is a Jira ticket. A root blocker is an open issue tha
 Ask `project-health` and the first thing back is up to three actions. Each has an owner, a reason and the issues it frees:
 
 ```
-1. Ask Ana to clear D-6  (Approve security review for Kafka)
-   Clearing it frees D-5; D-4 stays blocked further down. To Do for 19d.
-2. Ask Ana to clear D-13 (Cache dashboard queries)
-   Clearing it frees D-12. To Do for 19d.
+1. Fix D-6 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date
+   about 1 week closer (estimate). It has held up work for about 60 issue-days.
+2. Fix D-13 today. It frees 1 issue. Nobody owns it. It has held up work for about 19 issue-days.
 ```
 
-This output is illustrative. It uses the seed issues in `flow-doctor/fixtures/demo-issues.json` with made-up owners and ages. In the JSON, `downstream` also lists issues further down the chain.
+This output is illustrative: made-up owners and ages. The JSON carries the same facts as fields: `unblocks`, `downstream`, `issueDaysWaiting`, `deliveryImpactDays` and `deliveryImpactCaveat`.
 
-The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost.
+Two numbers need a plain explanation.
+
+- **Issue-days waiting** is the sum, over the issues behind a blocker, of the days each has waited. We read it from the changelog where we can. It breaks ties between blockers.
+- **Delivery impact** is an estimate. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is the number of days sooner the 85% date comes. It is often 0, because a team with plenty of other work loses nothing while it waits. It needs finished issues from the last 12 weeks and a confirmed idle time. Without them it is `null`.
+
+The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost. It also returns `suggestedLinks`: open issues whose summary or description names another open issue with no link between them, such as "D-12 mentions D-4, but they are not linked".
+
+`standup-brief` is the same view for a spoken stand-up. One call returns the actions, the issues that became blocked or unblocked in the last 24 hours, and the top stuck issues, as short sentences in `brief`.
+
+## How it differs
+
+Blocker apps show chains but give no action and no date. Flow apps forecast but ignore blockers. Rovo lists tickets in a Blocked status but does not find the root. Flow Doctor joins the three: it finds the root blocker, names the owner, and estimates what clearing it does to the delivery date.
 
 | Tool | Answers |
 |---|---|
@@ -29,6 +41,7 @@ The same call returns root blockers, stuck issues, possible duplicates and a hea
 | `find-similar-issues(issueKey)` | Likely duplicates from the last 90 days, scored 0 to 1 |
 | `flow-metrics(projectKey)` | Cycle time, flow efficiency, time per status, aging work in progress |
 | `forecast-delivery(projectKey, remaining?)` | Delivery dates reached in 50, 85 and 95% of simulated runs |
+| `standup-brief(projectKey)` | Actions, what changed in the last 24 hours, top stuck issues, as sentences to read aloud |
 
 ## Install and first run (judges)
 
@@ -100,6 +113,7 @@ How flow metrics are computed:
 
 - Read-only. One scope: `read:jira-work`. We built no write action because we could not verify how `rovo:mcp` confirms writes.
 - Each search reads at most 5 pages of 100 issues, and finished work from the last 84 days. A capped search is flagged `partial`.
+- The delivery impact is an estimate from one simple model (see above). The 24-hour changes come from link edits in changelogs and from blockers finished in that time. A move into a Blocked status is not detected. `suggestedLinks` reads only the fetched open issues and their descriptions. It misses keys of issues outside that set.
 - Capped lists return `total`, `returned` and `truncated`, and the panel shows "N of M".
 - `project-health` traces the first 10 blocked issues, least recently updated first. With more, `rankingSubset` is true and the panel says so.
 - Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Other custom types, such as "depends on", are not detected.
