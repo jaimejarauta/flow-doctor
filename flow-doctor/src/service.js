@@ -1,5 +1,5 @@
 import api, { route } from '@forge/api';
-import { flowReport, forecast, weeklyThroughput, throughputWeeks } from './flow.js';
+import { flowReport, forecastFor } from './flow.js';
 import { stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
@@ -83,10 +83,8 @@ export async function forecastDelivery({ projectKey: p, remaining }) {
   projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
   const d = await searchDone(p, undefined, deadline);
-  const o = remaining == null ? await searchOpen(p, undefined, deadline) : null;
   if (remaining != null && !(Number.isInteger(Number(remaining)) && Number(remaining) >= 0)) throw new Error('remaining must be a non-negative integer');
-  const n = remaining == null ? o.issues.length : Number(remaining);
-  const weeks = throughputWeeks(d.issues, d.truncated, Date.now(), o?.issues ?? []);
-  const fc = o?.truncated ? { remaining: n, error: `Open backlog exceeds ${n} fetched issues: pass "remaining" explicitly` } : forecast(weeklyThroughput(d.issues, weeks), n);
-  return { project: p, partial: { done: d.truncated, open: Boolean(o?.truncated) }, ...fc, throughputWeeksUsed: weeks };
+  const o = await searchOpen(p, undefined, deadline); // also with `remaining`: its oldest created date sets the history window
+  const fc = forecastFor(d.issues, o.issues, { remaining: remaining == null ? undefined : Number(remaining), doneTruncated: d.truncated, openTruncated: o.truncated });
+  return { project: p, partial: { done: d.truncated, open: o.truncated }, ...fc };
 }

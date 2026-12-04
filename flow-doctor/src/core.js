@@ -76,11 +76,26 @@ const blockerDetail = (issue, now) => ({
   ...(historyComplete(issue) ? {} : { estimated: true }),
 });
 const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
-/** Fetch once into a shared cache; 403/404 are cached as null (not visible). */
-async function fetchInto(cache, getIssue, key) {
+export const TIMEOUT = Symbol('timeout');
+/** Run fn() but stop waiting for it at `deadline` (ms epoch): resolves TIMEOUT instead. The late call is abandoned, its result and any error ignored. */
+export function raceDeadline(fn, deadline) {
+  const ms = deadline - Date.now();
+  if (!Number.isFinite(ms)) return Promise.resolve().then(fn);
+  if (ms <= 0) return Promise.resolve(TIMEOUT);
+  let timer;
+  const call = Promise.resolve().then(fn);
+  call.catch(() => {});
+  return Promise.race([call, new Promise((res) => { timer = setTimeout(res, ms, TIMEOUT); })]).finally(() => clearTimeout(timer));
+}
+
+/** Fetch once into a shared cache; 403/404 are cached as null (not visible). Returns TIMEOUT, uncached, when the deadline wins. */
+async function fetchInto(cache, getIssue, key, deadline = Infinity) {
   if (cache.has(key)) return cache.get(key);
-  try { const i = await getIssue(key); cache.set(key, i); return i; }
-  catch (e) { if (!restrictedErr(e)) throw e; cache.set(key, null); return null; }
+  try {
+    const i = await raceDeadline(() => getIssue(key), deadline);
+    if (i !== TIMEOUT) cache.set(key, i);
+    return i;
+  } catch (e) { if (!restrictedErr(e)) throw e; cache.set(key, null); return null; }
 }
 
 /**
@@ -91,7 +106,7 @@ async function fetchInto(cache, getIssue, key) {
 export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Date.now(), cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 } } = {}) {
   const roots = new Map(), restricted = new Set(), expanded = new Map(); // key -> node, so a repeat keeps its done flag
   let cycle = false, truncated = false;
-  const fetch = (key) => fetchInto(cache, getIssue, key);
+  const fetch = (key) => fetchInto(cache, getIssue, key, budget.deadline);
   async function visit(key, depth, path) {
     if (path.includes(key)) { cycle = true; return { key, cycle: true }; }
     const seen = expanded.get(key);
@@ -101,6 +116,7 @@ export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Dat
     if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
     budget.nodes--;
     const issue = await fetch(key);
+    if (issue === TIMEOUT) { truncated = true; return { key, truncated: true }; }
     if (!issue) { restricted.add(key); return { key, restricted: true }; }
     const node = { key, summary: issue.fields.summary, status: issue.fields.status?.name, done: isDone(issue), blockedBy: [] };
     expanded.set(key, { node, depth });
@@ -154,9 +170,11 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
   const age = (days, estimated) => (days == null ? 'age unknown' : `for ${estimated ? 'at most ' : ''}${days}d`);
   const fromRoots = rootBlockers.slice(0, limit).map((r) => {
     const later = r.blocks.filter((k) => !r.frees.includes(k));
+    const hidden = later.filter((k) => r.hidden.includes(k)); // these also wait on blockers we cannot see or verify: never called "open"
+    const hiddenNote = hidden.length ? ` (${hidden.join(', ')} also wait${hidden.length === 1 ? 's' : ''} on hidden or unverifiable issues)` : '';
     const effect = r.frees.length
-      ? `Clearing it frees ${r.frees.join(', ')}${later.length ? `; ${later.join(', ')} stay blocked further down` : ''}`
-      : `Clearing it alone frees nothing: ${r.blocks.join(', ')} also wait${r.blocks.length === 1 ? 's' : ''} on other open issues`;
+      ? `Clearing it frees ${r.frees.join(', ')}${later.length ? `; ${later.join(', ')} stay blocked further down` : ''}${hiddenNote}`
+      : `Clearing it alone frees nothing: ${r.blocks.join(', ')} also wait${r.blocks.length === 1 ? 's' : ''} on other issues${hiddenNote}`;
     return {
       issue: r.key,
       summary: r.summary,
@@ -165,6 +183,7 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
       why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.`,
       unblocks: r.frees, // issues whose only open blocker is this one
       downstream: r.blocks, // every traced issue that waits on it, directly or not
+      waitingOnHidden: r.hidden, // downstream issues that also wait on blockers that are hidden or unverifiable
     };
   });
   const covered = new Set([...rootBlockers.map((r) => r.key), ...blocked]); // a blocked issue is not the thing to chase
@@ -190,8 +209,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const unresolved = [...new Set(open.flatMap((i) => links(i)).filter((l) => linkState(l, cache) === 'unresolved').map((l) => l.inwardIssue.key))];
   let timedOut = unresolved.length > lookupLimit;
   await pool(unresolved.slice(0, lookupLimit), concurrency, async (k) => {
-    if (Date.now() > deadline) { timedOut = true; return; }
-    await fetchInto(cache, getIssue, k);
+    if (await fetchInto(cache, getIssue, k, deadline) === TIMEOUT) timedOut = true;
   });
   // Blocked / unverified are derived from the cache, so they are recomputed once tracing has fetched more.
   const classify = () => ({
@@ -202,19 +220,25 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const budget = { nodes: 60, deadline };
   const rootMap = {}, restricted = new Set();
   let truncated = false, cycle = false;
-  for (const b of blockedAll.slice(0, traceLimit)) {
+  // Trace slots go to issues that are still blocked once the lookups have verified their blockers: keep going until `traceLimit` of those are traced or the budget runs out.
+  let traced = 0;
+  for (const b of blockedAll) {
+    if (traced >= traceLimit) break;
     const r = await traceBlockers(b.key, getIssue, { cache, budget, now });
     truncated ||= r.truncated;
     cycle ||= r.cycle;
     r.restricted.forEach((k) => restricted.add(k));
     for (const root of r.rootBlockers) (rootMap[root.key] ??= { ...root, blocks: [] }).blocks.push(b.key);
+    if (openBlockers(b, cache).length) traced++;
   }
   const { blocked, unverified } = classify();
-  const rankedFrom = blockedAll.length;
   blockedAll = blocked;
   // Direct frees over every fetched open issue (not just the traced sample): X is freed by clearing R when R is its only blocker still standing, hidden ones included.
   for (const root of Object.values(rootMap)) root.frees = blockedAll.filter((i) => { const m = maybeBlockers(i, cache); return m.length === 1 && m[0] === root.key; }).map((i) => i.key);
   for (const root of Object.values(rootMap)) root.blocks = [...new Set([...root.blocks, ...root.frees])]; // downstream always includes what is freed
+  const byKey = new Map(open.map((i) => [i.key, i]));
+  const hasHiddenBlocker = (i) => links(i).some((l) => ['unknown', 'unresolved'].includes(linkState(l, cache)));
+  for (const root of Object.values(rootMap)) root.hidden = root.blocks.filter((k) => byKey.has(k) && hasHiddenBlocker(byKey.get(k)));
   // Most issues freed first, then most downstream; ties go to the longest confirmed idle time. An upper-bound or unknown age ranks below any confirmed one.
   const confirmed = (r) => (r.estimated || r.idleDays == null ? -1 : r.idleDays);
   const rootBlockers = Object.values(rootMap).sort((a, b) => b.frees.length - a.frees.length || b.blocks.length - a.blocks.length || confirmed(b) - confirmed(a));
@@ -230,7 +254,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const scoreBreakdown = Object.fromEntries(Object.entries(lost).map(([k, v]) => [k, +(100 * Math.min(v, 1)).toFixed(1)]));
   const score = Math.round(100 * (1 - Math.min(1, lost.stuck + lost.blocked + lost.duplicates)));
   timedOut ||= Date.now() > deadline;
-  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: Math.min(rankedFrom, traceLimit), cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traceLimit };
+  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */
@@ -238,7 +262,8 @@ export async function paginate(fetchPage, maxPages = 5, deadline = Infinity) {
   const issues = [];
   let token, pages = 0;
   do {
-    const r = await fetchPage(token);
+    const r = await raceDeadline(() => fetchPage(token), deadline);
+    if (r === TIMEOUT) return { issues, pages, truncated: true }; // the page in flight is abandoned, and the result says it is cut
     issues.push(...(r.issues ?? []));
     token = r.nextPageToken;
     pages++;

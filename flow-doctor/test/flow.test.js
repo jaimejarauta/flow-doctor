@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { timeline, cycleStats, agingWip, weeklyThroughput, forecast, flowReport } from '../src/flow.js';
+import { timeline, cycleStats, agingWip, weeklyThroughput, forecast, flowReport, forecastFor } from '../src/flow.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const d = (n) => new Date(now - n * 86400000).toISOString(); // n days ago
@@ -211,4 +211,13 @@ test('forecast window starts at the first created issue, not 12 weeks back', () 
   assert.equal(r.forecast.sample.weeks, 3); // no phantom zero weeks before the project existed
   assert.equal(r.forecast.sample.small, true);
   assert.equal(flowReport(young, [mk('O-0', 400, [], null, 'To Do')], { now }).forecast.throughputWeeksUsed, 12);
+});
+
+test('the same workload gets the same history window with and without `remaining`', () => {
+  const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
+  const open = [mk('O-1', 85, [], null, 'To Do')]; // the oldest issue is open and 85 days old
+  const implicit = forecastFor(done, open, { now });
+  const explicit = forecastFor(done, open, { now, remaining: open.length });
+  assert.equal(implicit.throughputWeeksUsed, 12);
+  assert.deepEqual([explicit.throughputWeeksUsed, explicit.weeks, explicit.sample], [implicit.throughputWeeksUsed, implicit.weeks, implicit.sample]);
 });
