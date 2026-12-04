@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestedLinks, recentChanges, stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
+import { buildGraph, suggestedLinks, recentChanges, stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const mk = (key, summary, o = {}) => ({ key, fields: { summary, created: '2026-11-01T00:00:00Z', status: { name: o.status ?? 'In Progress', statusCategory: { key: o.done ? 'done' : 'indeterminate' } }, assignee: o.assignee, issuelinks: (o.blockedBy ?? []).map((k) => ({ type: { inward: 'is blocked by' }, inwardIssue: { key: k } })) }, changelog: o.changed ? { histories: [{ created: o.changed, items: [{ field: 'status' }] }] } : undefined });
@@ -518,4 +518,53 @@ test('paginate: a sign-in (401) error propagates so Forge can ask for consent; o
   assert.deepEqual([rate.unavailable, rate.error], [true, 'Jira 429: rate limited, try again shortly']);
   const loop = await paginate(async () => ({ issues: [], nextPageToken: 't' }), 3); // empty pages that never end
   assert.deepEqual([loop.unavailable, loop.truncated], [true, true]);
+});
+
+test('buildGraph: states, sizes, loop edges, top root and the cap', async () => {
+  const db = {
+    'RT-1': mk('RT-1', 'root', { assignee: { displayName: 'Ana' }, changed: '2026-11-21T00:00:00Z' }),
+    'BL-1': mk('BL-1', 'one', { blockedBy: ['RT-1'] }),
+    'BL-2': mk('BL-2', 'two', { blockedBy: ['RT-1', 'BL-1'] }),
+    'LP-1': mk('LP-1', 'loop a', { blockedBy: ['LP-2'] }),
+    'LP-2': mk('LP-2', 'loop b', { blockedBy: ['LP-3'] }),
+    'LP-3': mk('LP-3', 'loop c', { blockedBy: ['LP-1'] }),
+    'HD-1': mk('HD-1', 'hidden blocker', { blockedBy: ['ZZ-9'] }),
+    'DN-1': mk('DN-1', 'finished', { done: true }),
+    'WT-1': mk('WT-1', 'waits on a done one', { blockedBy: ['DN-1'] }),
+  };
+  const open = Object.values(db).filter((i) => i.key !== 'DN-1');
+  const h = await healthReport(open, async (k) => (k === 'ZZ-9' ? null : db[k]), { now });
+  const g = h.graph, by = Object.fromEntries(g.nodes.map((x) => [x.key, x]));
+  assert.deepEqual([by['RT-1'].state, by['BL-1'].state, by['HD-1'].state, by['DN-1'].state, by['ZZ-9'].state], ['root', 'blocked', 'hidden', 'done', 'hidden']);
+  assert.deepEqual([by['RT-1'].freed, by['RT-1'].frees, by['RT-1'].top, by['RT-1'].owner, by['RT-1'].idleDays], [1, ['BL-1'], true, 'Ana', 10]);
+  assert.equal(by['BL-1'].top, false);
+  assert.deepEqual(['LP-1', 'LP-2', 'LP-3'].map((k) => by[k].loop), [true, true, true]);
+  assert.equal(g.edges.filter((e) => e.loop).length, 3);
+  assert.equal(g.edges.find((e) => e.from === 'BL-2' && e.to === 'RT-1').loop, false);
+  assert.deepEqual([g.total, g.shown], [g.nodes.length, g.nodes.length]);
+});
+test('buildGraph: over the cap, the top root and what it frees stay, and the counts are honest', async () => {
+  const db = { 'TP-1': mk('TP-1', 'top root') };
+  for (let i = 1; i <= 3; i++) db[`TF-${i}`] = mk(`TF-${i}`, 'freed', { blockedBy: ['TP-1'] });
+  for (let i = 1; i <= 100; i++) { db[`OT-${i}`] = mk(`OT-${i}`, 'other', { blockedBy: [`OR-${i}`] }); db[`OR-${i}`] = mk(`OR-${i}`, 'other root'); }
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now });
+  const g = buildGraph({ open: Object.values(db), cache: new Map(Object.entries(db)), rootBlockers: h.rootBlockers, now, cap: 20 });
+  assert.deepEqual([g.total, g.shown], [204, 20]);
+  for (const k of ['TP-1', 'TF-1', 'TF-2', 'TF-3']) assert.ok(g.nodes.some((x) => x.key === k), k);
+  assert.ok(g.edges.every((e) => g.nodes.some((x) => x.key === e.from) && g.nodes.some((x) => x.key === e.to)));
+});
+
+import { layout, levels } from '../static/map/src/layout.js';
+test('map layout: deterministic, inside the box, blockers nearer the centre than the issues waiting on them', () => {
+  const nodes = [
+    { key: 'RT-1', state: 'root', freed: 2 }, { key: 'BL-1', state: 'blocked' }, { key: 'BL-2', state: 'blocked' }, { key: 'BL-3', state: 'blocked' },
+    { key: 'LP-1', state: 'blocked', loop: true }, { key: 'LP-2', state: 'blocked', loop: true },
+  ];
+  const edges = [{ from: 'BL-1', to: 'RT-1' }, { from: 'BL-2', to: 'BL-1' }, { from: 'BL-3', to: 'BL-2' }, { from: 'LP-1', to: 'LP-2' }, { from: 'LP-2', to: 'LP-1' }];
+  assert.deepEqual([...levels(nodes, edges)].filter(([k]) => k.startsWith('BL') || k === 'RT-1').map(([, v]) => v), [0, 1, 2, 3]);
+  const a = layout(nodes, edges), b = layout(nodes, edges);
+  assert.deepEqual([...a], [...b]);
+  for (const p of a.values()) assert.ok(p.x >= 0 && p.x <= 900 && p.y >= 0 && p.y <= 560 && Number.isFinite(p.x + p.y));
+  const dist = (k) => Math.hypot(a.get(k).x - 450, a.get(k).y - 280);
+  assert.ok(dist('RT-1') < dist('BL-3'));
 });

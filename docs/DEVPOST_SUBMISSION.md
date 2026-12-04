@@ -35,6 +35,8 @@ It is built for AI assistants. It runs as the user inside Atlassian, with no API
 
 The main tool, `project-health`, returns up to three actions for today. Each names an issue, its owner, the issues it frees, and an estimate of how many days sooner the delivery date comes if it is cleared. It also says how long the blocker has held up work, in issue-days. It returns stuck issues, possible duplicates, issues that mention each other without a link, and a health score from 0 to 100.
 
+See the whole blocker web at a glance. The **Blocker map** page draws every blocked issue as a circle. Bigger circles free more issues, loops show in red, and hovering the top root lights up everything it would free. (Custom UI, bundled locally, no external calls.)
+
 `standup-brief` gives the same view for a spoken stand-up. It adds what became blocked or unblocked in the last 24 hours, in short sentences.
 
 Five narrower tools cover the rest: `trace-blockers`, `find-stuck-issues`, `find-similar-issues`, `flow-metrics` (cycle time, waiting time, where work piles up) and `forecast-delivery` (delivery dates simulated from past weekly throughput).

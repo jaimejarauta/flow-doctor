@@ -66,6 +66,12 @@ export async function similar({ issueKey: k }) {
   return { issueKey: k, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, matches: c.items };
 }
 
+/** Projects the user can see, for the map page's picker. */
+export async function projects() {
+  const r = await jira(route`/rest/api/3/project/search?maxResults=100&orderBy=name`);
+  return { projects: (r.values ?? []).map((p) => ({ key: p.key, name: p.name })) };
+}
+
 // Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.
 async function healthData(p, days) {
   const deadline = Date.now() + BUDGET_MS;
@@ -82,10 +88,12 @@ async function healthData(p, days) {
   return { o, d, h, now };
 }
 
-export async function health({ projectKey: p, days = 7 }) {
+// The graph is for the map page only: agents calling project-health do not get 150 nodes they did not ask for.
+export async function health({ projectKey: p, days = 7, graph = false }) {
   const r = await healthData(p, days);
   if (r.failed !== undefined || !r.h) return UNAVAILABLE({ score: null, today: [] }, r.failed);
-  return { fetched: r.o.issues.length, ...r.h, partial: r.o.truncated || r.h.timedOut };
+  const { graph: g, ...h } = r.h;
+  return { fetched: r.o.issues.length, ...h, ...(graph ? { graph: g } : {}), partial: r.o.truncated || r.h.timedOut };
 }
 
 export async function standup({ projectKey: p }) {

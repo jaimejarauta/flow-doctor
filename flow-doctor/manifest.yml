@@ -6,6 +6,12 @@ modules:
       resource: panel
       resolver:
         function: panel-resolver
+  jira:globalPage:
+    - key: blocker-map-page
+      title: Blocker map
+      resource: map
+      resolver:
+        function: panel-resolver
   rovo:mcp:
     - key: flow-doctor-mcp
       name: Flow Doctor
@@ -154,6 +160,8 @@ modules:
 resources:
   - key: panel
     path: src/frontend/index.jsx
+  - key: map
+    path: static/map/dist
 permissions:
   scopes:
     - read:jira-work
