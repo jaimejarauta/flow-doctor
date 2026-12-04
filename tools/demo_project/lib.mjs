@@ -56,9 +56,9 @@ export async function moveTo(jc, key, name) {
   return true;
 }
 
-/** "blocker blocks blocked", same direction as flow-doctor/scripts/seed-demo.mjs: inwardIssue is the blocked issue ("is blocked by"), outwardIssue the blocker. */
+/** "blocker blocks blocked", on POST /issueLink Jira shows the inwardIssue as "blocks" the outwardIssue (checked on NOVA-20). */
 export const linkBlocks = (jc, blocker, blocked) =>
-  jc.call('POST', '/issueLink', { type: { name: 'Blocks' }, inwardIssue: { key: blocked }, outwardIssue: { key: blocker } });
+  jc.call('POST', '/issueLink', { type: { name: 'Blocks' }, inwardIssue: { key: blocker }, outwardIssue: { key: blocked } });
 
 // ---------- the daily planner: pure, so dry-run and live use the same code ----------
 /** Small deterministic PRNG (same as age-demo.mjs) seeded from a string. */
