@@ -4,8 +4,8 @@ tools/login_profile.py saved. Writes build/jira/health.png. The v1 video shows t
 committed docs/video/assets/flow-health-ft.png: to refresh it, copy a new capture over it and re-place the callouts in
 tools/video_v2.html.
 
-Run from the repo root:  uv run --with playwright python tools/record_jira.py [site [project]]
-Defaults: flowdoctor-test.atlassian.net FT. For the richer demo data: jaimejarauta.atlassian.net DEMO.
+Run from the repo root:  uv run --with playwright python tools/record_jira.py <site> <project>
+Both arguments are required, for example yoursite.atlassian.net DEMO.
 
 The capture is cropped to the app's own content (score row, tabs, tab panel), so Jira's top bar with the account
 avatar is never in the picture. Owner names inside the app's tables are: look at the PNG before building the video.
@@ -18,7 +18,8 @@ from playwright.sync_api import TimeoutError, sync_playwright
 from login_profile import PROFILE, signed_in
 
 OUT = Path(__file__).resolve().parent.parent / "build" / "jira"
-SITE = sys.argv[1] if len(sys.argv) > 1 else "flowdoctor-test.atlassian.net"; PROJECT = sys.argv[2] if len(sys.argv) > 2 else "FT"
+if len(sys.argv) < 3: sys.exit("Usage: record_jira.py <site> <project>, e.g. yoursite.atlassian.net DEMO")
+SITE, PROJECT = sys.argv[1], sys.argv[2]
 VIEW = {"width": 1100, "height": 2400}  # narrow, so the text stays large in the video; tall, so the Health tab fits without scrolling
 HEADROOM, PAD = 64, 16                  # px above the tab row that hold the score and the threshold picker; margin around the crop
 
@@ -39,7 +40,7 @@ def app_frame(page):
 if __name__ == "__main__":
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(str(PROFILE), headless=True, channel="chromium", viewport=VIEW, device_scale_factor=2)
-        if not signed_in(ctx, SITE): sys.exit(f"Not signed in to {SITE}. Run first: uv run --with playwright python tools/login_profile.py")
+        if not signed_in(ctx, SITE): sys.exit(f"Not signed in to {SITE}. Run first: uv run --with playwright python tools/login_profile.py {SITE}")
         page = ctx.pages[0]; page.goto(f"https://{SITE}/browse/{PROJECT}", wait_until="domcontentloaded")
         tab = page.get_by_role("link", name="Flow health").first  # the project tab; its link carries the real app URL
         try: tab.wait_for(state="attached", timeout=30000)
