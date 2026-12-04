@@ -14,38 +14,53 @@ export function daysInStatus(issue, now = Date.now()) {
   return Math.floor((now - since) / DAY);
 }
 
-/** Open issues idle for minDays or more. Issues with unknown age (no changelog) are not listed: count them with unknownAge(). */
+const nudge = (assignee) => (assignee === 'UNASSIGNED' ? 'No owner: assign or close' : `Ask ${assignee} for an update or split/close it`);
+const stuckRow = (i, days, now) => ({ key: i.key, summary: i.fields.summary, status: i.fields.status?.name, assignee: ownerOf(i), days, nudge: nudge(ownerOf(i)) });
+
+/** Confirmed stuck issues: complete status history (a present, empty changelog counts from creation), idle for minDays or more, oldest first. */
 export function stuckReport(issues, minDays = 7, now = Date.now()) {
   return issues
-    .map((i) => ({
-      key: i.key,
-      summary: i.fields.summary,
-      status: i.fields.status?.name,
-      assignee: ownerOf(i),
-      days: daysInStatus(i, now),
-      ...(historyComplete(i) ? {} : { estimated: true }), // changelog incomplete: age may be overstated
-    }))
-    .filter((r) => r.days != null && r.days >= minDays)
-    .sort((a, b) => b.days - a.days)
-    .map((r) => ({
-      ...r,
-      nudge: r.assignee === 'UNASSIGNED'
-        ? 'No owner: assign or close'
-        : `Ask ${r.assignee} for an update or split/close it`,
-      ...(r.estimated ? { note: 'Age is an estimate: Jira returned only part of the status history, so the true age may be lower' } : {}),
-    }));
+    .filter(historyComplete)
+    .map((i) => stuckRow(i, daysInStatus(i, now), now))
+    .filter((r) => r.days >= minDays)
+    .sort((a, b) => b.days - a.days);
 }
 
-/** Issues with no changelog at all: their age is unknown (null), not zero. */
-export const unknownAge = (issues) => issues.filter((i) => i.changelog == null);
+/** Issues whose changelog Jira returned only in part: the age is an upper bound (`maxDays`), so they are only "possibly stuck". Kept apart from confirmed ages. */
+export function possiblyStuck(issues, minDays = 7, now = Date.now()) {
+  return issues
+    .filter((i) => i.changelog && !historyComplete(i))
+    .map((i) => { const { days, ...row } = stuckRow(i, daysInStatus(i, now), now); return { ...row, maxDays: days }; })
+    .filter((r) => r.maxDays >= minDays)
+    .sort((a, b) => b.maxDays - a.maxDays);
+}
+
+/** History coverage of a set of issues: complete, truncated (upper-bound age only) or missing (age unknown). */
+export const historyCoverage = (issues) => ({
+  complete: issues.filter(historyComplete).length,
+  truncated: issues.filter((i) => i.changelog && !historyComplete(i)).length,
+  missing: issues.filter((i) => i.changelog == null).length,
+});
+
 
 // Standard "Blocks" link type, or any type whose inward label reads "is blocked by" (a renamed or custom type keeps working when the label does).
 // A custom type with a different label (e.g. "depends on") is not detected: see README, Limits.
 const isBlockLink = (t) => t?.name?.toLowerCase() === 'blocks' || /is blocked by/i.test(t?.inward ?? '');
 const links = (issue) => (issue.fields.issuelinks ?? []).filter((l) => isBlockLink(l.type) && l.inwardIssue);
-const blockedBy = (issue) => links(issue).map((l) => l.inwardIssue.key);
-// Links that still block: the linked issue's own status category is embedded in the link when Jira returns it.
-const openBlockers = (issue) => links(issue).filter((l) => l.inwardIssue.fields?.status?.statusCategory?.key !== 'done').map((l) => l.inwardIssue.key);
+/**
+ * State of a blocker, resolved once and reused for tracing, scoring and frees: 'open' | 'done' | 'unknown' (not visible) | 'unresolved' (not looked up).
+ * Sources in order: the status embedded in the link, then the shared cache of fetched issues (null = no permission).
+ */
+const linkState = (l, cache) => {
+  const c = l.inwardIssue.fields?.status?.statusCategory?.key;
+  if (c) return c === 'done' ? 'done' : 'open';
+  if (!cache?.has(l.inwardIssue.key)) return 'unresolved';
+  const i = cache.get(l.inwardIssue.key);
+  return i == null ? 'unknown' : i.fields.status?.statusCategory?.key === 'done' ? 'done' : 'open';
+};
+const blockersWhere = (issue, cache, keep) => [...new Set(links(issue).filter((l) => keep(linkState(l, cache))).map((l) => l.inwardIssue.key))];
+const openBlockers = (issue, cache) => blockersWhere(issue, cache, (st) => st === 'open');
+const maybeBlockers = (issue, cache) => blockersWhere(issue, cache, (st) => st !== 'done'); // open, unknown or unresolved: traced so restricted ones are reported
 
 const ownerOf = (issue) => issue.fields.assignee?.displayName ?? 'UNASSIGNED';
 const isDone = (issue) => issue.fields.status?.statusCategory?.key === 'done';
@@ -60,6 +75,12 @@ const blockerDetail = (issue, now) => ({
   ...(historyComplete(issue) ? {} : { estimated: true }),
 });
 const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
+/** Fetch once into a shared cache; 403/404 are cached as null (not visible). */
+async function fetchInto(cache, getIssue, key) {
+  if (cache.has(key)) return cache.get(key);
+  try { const i = await getIssue(key); cache.set(key, i); return i; }
+  catch (e) { if (!restrictedErr(e)) throw e; cache.set(key, null); return null; }
+}
 
 /**
  * Walk "is blocked by" links; getIssue(key) -> issue. Cycle-safe, depth/node/time-limited.
@@ -69,23 +90,22 @@ const restrictedErr = (e) => e?.status === 403 || e?.status === 404;
 export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Date.now(), cache = new Map(), budget = { nodes: 50, deadline: Date.now() + 15000 } } = {}) {
   const roots = new Map(), restricted = new Set(), expanded = new Map(); // key -> node, so a repeat keeps its done flag
   let cycle = false, truncated = false;
-  async function fetch(key) {
-    if (cache.has(key)) return cache.get(key);
-    try { const i = await getIssue(key); cache.set(key, i); return i; }
-    catch (e) { if (!restrictedErr(e)) throw e; cache.set(key, null); return null; }
-  }
+  const fetch = (key) => fetchInto(cache, getIssue, key);
   async function visit(key, depth, path) {
     if (path.includes(key)) { cycle = true; return { key, cycle: true }; }
-    if (expanded.has(key)) return { key, seeAbove: true, done: expanded.get(key).done };
+    const seen = expanded.get(key);
+    // A node cut at the depth limit is expanded again when a shorter path reaches it, so a root two hops away by that path is not lost.
+    if (seen && !(seen.node.truncated && depth < seen.depth)) return { key, seeAbove: true, done: seen.node.done };
     if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
     budget.nodes--;
     const issue = await fetch(key);
     if (!issue) { restricted.add(key); return { key, restricted: true }; }
     const node = { key, summary: issue.fields.summary, status: issue.fields.status?.name, done: isDone(issue), blockedBy: [] };
-    expanded.set(key, node);
+    expanded.set(key, { node, depth });
     if (node.done) return node;
-    const next = depth >= maxDepth ? [] : openBlockers(issue);
-    if (depth >= maxDepth && openBlockers(issue).length) { truncated = true; node.truncated = true; }
+    const all = maybeBlockers(issue, cache);
+    const next = depth >= maxDepth ? [] : all;
+    if (depth >= maxDepth && all.length) { truncated = true; node.truncated = true; }
     for (const k of next) node.blockedBy.push(await visit(k, depth + 1, [...path, key]));
     if (!node.truncated && node.blockedBy.every((c) => c.done) && depth > 0) roots.set(key, blockerDetail(issue, now));
     return node;
@@ -146,18 +166,24 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) {
   });
   const covered = new Set([...rootBlockers.map((r) => r.key), ...blocked]); // a blocked issue is not the thing to chase
   const fromStuck = stuck.filter((s) => !covered.has(s.key)).slice(0, limit - fromRoots.length)
-    .map((s) => ({ issue: s.key, summary: s.summary, assignee: s.assignee, action: s.nudge, why: `${s.status} ${age(s.days, s.estimated)}, no open blocker.`, unblocks: [], downstream: [] }));
+    .map((s) => ({ issue: s.key, summary: s.summary, assignee: s.assignee, action: s.nudge, why: `${s.status} for ${s.days}d, no open blocker.`, unblocks: [], downstream: [] }));
   return [...fromRoots, ...fromStuck];
 }
 
 /** Project health: what to do today, the score with its breakdown, and the evidence behind both. */
 export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10 } = {}) {
   const open = issues.filter((i) => !isDone(i));
-  // An issue with missing or truncated history has no reliable age: report the count, never score it as stuck.
-  const stuck = stuckReport(open, minDays, now).filter((r) => !r.estimated);
-  const unknownAgeCount = open.filter((i) => !historyComplete(i)).length;
-  const blockedAll = open.filter((i) => openBlockers(i).length);
+  // Confirmed ages only: truncated or missing history is reported as coverage, never scored as stuck.
+  const stuck = stuckReport(open, minDays, now);
+  const coverage = historyCoverage(open);
   const cache = new Map(open.map((i) => [i.key, i])); // shared: search results double as the issue cache
+  // Resolve each blocker's state once (bounded lookups), so tracing, the blocked count and frees agree.
+  let lookups = 30;
+  for (const i of open) for (const l of links(i)) {
+    if (linkState(l, cache) === 'unresolved' && lookups-- > 0) await fetchInto(cache, getIssue, l.inwardIssue.key);
+  }
+  const blockedAll = open.filter((i) => openBlockers(i, cache).length);
+  const unverifiedBlocked = open.filter((i) => !openBlockers(i, cache).length && maybeBlockers(i, cache).length).map((i) => i.key); // only hidden or unlooked-up blockers: not penalised
   const budget = { nodes: 60, deadline: Date.now() + 15000 };
   const rootMap = {}, restricted = new Set();
   let truncated = false, cycle = false;
@@ -168,9 +194,8 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
     r.restricted.forEach((k) => restricted.add(k));
     for (const root of r.rootBlockers) (rootMap[root.key] ??= { ...root, blocks: [] }).blocks.push(b.key);
   }
-  // A blocked issue is freed by clearing one root only if that root is its sole open blocker.
-  const soleBlocker = new Map(blockedAll.map((i) => { const o = openBlockers(i); return [i.key, o.length === 1 ? o[0] : null]; }));
-  for (const root of Object.values(rootMap)) root.frees = root.blocks.filter((k) => soleBlocker.get(k) === root.key);
+  // Direct frees over every fetched open issue (not just the traced sample): X is freed by clearing R when R is its only blocker still standing, hidden ones included.
+  for (const root of Object.values(rootMap)) root.frees = blockedAll.filter((i) => { const m = maybeBlockers(i, cache); return m.length === 1 && m[0] === root.key; }).map((i) => i.key);
   // Most issues freed first, then most downstream; ties go to the one that has sat longest (unknown age last).
   const rootBlockers = Object.values(rootMap).sort((a, b) => b.frees.length - a.frees.length || b.blocks.length - a.blocks.length || (b.idleDays ?? -1) - (a.idleDays ?? -1));
   const dupAll = duplicateSuspects(open, Infinity);
@@ -184,7 +209,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   // One decimal, so the displayed terms add up to the rounded score within 0.2.
   const scoreBreakdown = Object.fromEntries(Object.entries(lost).map(([k, v]) => [k, +(100 * Math.min(v, 1)).toFixed(1)]));
   const score = Math.round(100 * (1 - Math.min(1, lost.stuck + lost.blocked + lost.duplicates)));
-  return { openCount: open.length, score, scoreBreakdown, unknownAgeCount, today: todayList(rootBlockers, stuck, blockedAll.map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: Math.min(blockedAll.length, traceLimit), cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, rankingSubset: blockedAll.length > traceLimit };
+  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverifiedBlocked.length, today: todayList(rootBlockers, stuck, blockedAll.map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: Math.min(blockedAll.length, traceLimit), cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), rootBlockers, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, rankingSubset: blockedAll.length > traceLimit };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */

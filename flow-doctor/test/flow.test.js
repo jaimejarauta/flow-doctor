@@ -114,7 +114,7 @@ test('reopened issue: latest done-category entry wins over a stale Resolution da
   const i = mk('R-1', 60, [[50, 'To Do', 'In Progress'], [40, 'In Progress', 'Done'], [30, 'Done', 'In Progress'], [5, 'In Progress', 'Done']], 40);
   i.fields.statuscategorychangedate = d(5);
   assert.deepEqual(weeklyThroughput([i], 8, now), [1, 0, 0, 0, 0, 0, 0, 0]);
-  assert.equal(cycleStats([i], now).cycleDays.p50, 45);
+  assert.equal(cycleStats([i], now).cycleDays.p50, 35); // 45 days start to finish minus the 10 days it sat Done before being reopened
 });
 
 test('aging WIP list is capped at 10 with total/returned/truncated', () => {
@@ -139,4 +139,59 @@ test('forecast results carry the throughput weeks actually used', () => {
   const open = [mk('O-1', 5, [], null, 'To Do')];
   assert.equal(flowReport(done, open, { now }).forecast.throughputWeeksUsed, 12);
   assert.equal(flowReport(done, open, { now, doneTruncated: true }).forecast.throughputWeeksUsed, 0);
+});
+
+test('reopened work: the earlier Done spell is not active time, cycle time or the bottleneck', () => {
+  const i = mk('RO-1', 60, [[50, 'To Do', 'In Progress'], [44, 'In Progress', 'Done'], [11, 'Done', 'In Progress'], [10, 'In Progress', 'Done']], 10);
+  const s = cycleStats([i], now);
+  assert.equal(s.cycleDays.p50, 7); // 6 + 1 days of work; 33 days Done excluded
+  assert.equal(s.flowEfficiencyPct, 100);
+  assert.equal(s.bottleneck, 'In Progress');
+  assert.ok(!s.byStatus.some((x) => x.status === 'Done'));
+});
+
+test('a ticket created directly in Done has no evidence of work and is excluded', () => {
+  const i = mk('DD-1', 45, [], 0);
+  const s = cycleStats([i], now);
+  assert.deepEqual([s.sample, s.excludedUnknownStart], [0, 1]);
+});
+
+test('"Ready for review" is not backlog; "Ready for development" is', () => {
+  const i = mk('RD-1', 30, [[20, 'Ready for development', 'In Progress'], [12, 'In Progress', 'Ready for review'], [5, 'Ready for review', 'Done']], 5);
+  i.fields.created = d(30);
+  const s = cycleStats([i], now);
+  assert.equal(s.sample, 1);
+  assert.equal(s.cycleDays.p50, 15);
+  assert.equal(mk('RD-2', 30, [[20, 'Ready for review', 'Done']], 20).changelog.histories.length, 1);
+  const born = mk('RD-3', 30, [[3, 'Ready for review', 'Done']], 3); // created straight in Ready for review: work started at creation
+  assert.equal(cycleStats([born], now).sample, 1);
+});
+
+test('completedAt: an invalid category date falls back to a valid Resolution date', () => {
+  const i = mk('CA-1', 30, [], 5);
+  i.fields.statuscategorychangedate = 'not a date';
+  assert.deepEqual(weeklyThroughput([i], 4, now), [1, 0, 0, 0]);
+});
+
+test('capped history with no usable timestamps gives zero weeks, not twelve', () => {
+  const noStamp = mk('NS-1', 30, [], undefined);
+  assert.equal(flowReport([noStamp], [mk('O-1', 5, [], null, 'To Do')], { now, doneTruncated: true }).partial.throughputWeeksUsed, 0);
+});
+
+test('forecast reports completed items and nonzero weeks, and flags a small sample', () => {
+  const f = forecast([0, 1, 0, 0], 3, { now });
+  assert.deepEqual([f.sample.completed, f.sample.nonzeroWeeks, f.sample.weeks, f.sample.small], [1, 1, 4, true]);
+  assert.equal(forecast([3, 2, 4, 3, 5], 10, { now }).sample.small, false);
+});
+
+test('flowReport: an explicit remaining equal to the capped count is trusted; an omitted one is withheld', () => {
+  const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
+  const open = [mk('O-1', 5, [], null, 'To Do')];
+  assert.match(flowReport(done, open, { now, openTruncated: true }).forecast.error, /remaining/);
+  assert.equal(flowReport(done, open, { now, openTruncated: true, remaining: 1 }).forecast.error, undefined);
+});
+
+test('flowReport returns the counts it fetched', () => {
+  const r = flowReport([], [mk('O-1', 5, [], null, 'To Do')], { now });
+  assert.deepEqual([r.partial.doneFetched, r.partial.openFetched], [0, 1]);
 });

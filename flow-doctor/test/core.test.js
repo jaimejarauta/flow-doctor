@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, unknownAge } from '../src/core.js';
+import { stuckReport, traceBlockers, similarIssues, daysInStatus, healthReport, paginate, capList, possiblyStuck, historyCoverage } from '../src/core.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const mk = (key, summary, o = {}) => ({ key, fields: { summary, created: '2026-11-01T00:00:00Z', status: { name: o.status ?? 'In Progress', statusCategory: { key: o.done ? 'done' : 'indeterminate' } }, assignee: o.assignee, issuelinks: (o.blockedBy ?? []).map((k) => ({ type: { inward: 'is blocked by' }, inwardIssue: { key: k } })) }, changelog: o.changed ? { histories: [{ created: o.changed, items: [{ field: 'status' }] }] } : undefined });
@@ -124,21 +124,23 @@ test('healthReport exposes full stuck count vs capped list', async () => {
   assert.equal(h.stuckTruncated, true);
 });
 
-test('stuck rows are flagged estimated when the changelog is incomplete', () => {
+test('truncated history is possibly stuck (upper bound), never in the confirmed list', () => {
   const mkI = (total) => ({ key: 'X-1', fields: { summary: 's', created: '2020-01-01T00:00:00.000Z', status: { name: 'To Do' } }, changelog: { total, histories: [] } });
-  assert.equal(stuckReport([mkI(0)], 7)[0].estimated, undefined);
-  const [r] = stuckReport([mkI(150)], 7);
-  assert.equal(r.estimated, true);
-  assert.match(r.note, /estimate/);
+  assert.equal(stuckReport([mkI(0)], 7)[0].key, 'X-1');
+  assert.deepEqual(stuckReport([mkI(150)], 7), []);
+  const [r] = possiblyStuck([mkI(150)], 7);
+  assert.equal(r.maxDays > 7, true);
+  assert.equal(r.days, undefined);
+  assert.deepEqual(possiblyStuck([mkI(0)], 7), []);
 });
 
-test('missing changelog is unknown (estimated), known-empty changelog is not', () => {
-  const absent = mk('H-1', 'no history'); // changelog undefined: not fetched / not returned
+test('complete-empty history, truncated history and missing history are three different things', () => {
+  const absent = mk('H-1', 'no history');
   const empty = { ...mk('H-2', 'empty'), changelog: { total: 0, histories: [] } };
-  assert.deepEqual(stuckReport([absent], 0, now), []); // unknown age is never listed as stuck, even at 0 days
-  assert.deepEqual(unknownAge([absent, empty]).map((i) => i.key), ['H-1']);
-  const [e] = stuckReport([empty], 7, now);
-  assert.equal(e.estimated, undefined);
+  const cut = { ...mk('H-3', 'cut'), changelog: { total: 150, histories: [] } };
+  assert.deepEqual(stuckReport([absent, empty, cut], 0, now).map((r) => r.key), ['H-2']); // even at 0 days: only confirmed ages
+  assert.deepEqual(possiblyStuck([absent, empty, cut], 0, now).map((r) => r.key), ['H-3']);
+  assert.deepEqual(historyCoverage([absent, empty, cut]), { complete: 1, truncated: 1, missing: 1 });
 });
 
 test('health: the root that frees the most issues comes first, with owner and idle days', async () => {
@@ -259,4 +261,43 @@ test('first-run fixture: expected top action, frees and score', async () => {
   assert.deepEqual(h.today[0].unblocks, firstRun.expected.frees);
   assert.equal(h.today[0].action, 'Assign an owner to FR-2');
   assert.equal(h.score, firstRun.expected.score);
+});
+
+test('blocker state is resolved once: a Done blocker with a bare link is not counted as blocking', async () => {
+  const bare = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k } }); // no embedded status
+  const a = mk('SP-1', 'waits', { changed: '2026-11-29T00:00:00Z' }); a.fields.issuelinks = [bare('SP-2')];
+  const b = mk('SP-3', 'waits on both', { changed: '2026-11-29T00:00:00Z' }); b.fields.issuelinks = [bare('SP-2'), bare('SP-4')];
+  const db = { 'SP-2': mk('SP-2', 'finished', { done: true }), 'SP-4': root('SP-4') };
+  const h = await healthReport([a, b, db['SP-4']], async (k) => db[k], { now });
+  assert.equal(h.blockedCount, 1); // SP-1 is not blocked: its only blocker is Done
+  assert.deepEqual(h.today[0].unblocks, ['SP-3']); // SP-4 is now SP-3's only open blocker
+});
+
+test('hidden blockers are reported as unverified, not penalised, and stop "frees"', async () => {
+  const bare = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k } });
+  const a = mk('HB-1', 'only hidden blocker', { changed: '2026-11-29T00:00:00Z' }); a.fields.issuelinks = [bare('HB-9')];
+  const b = mk('HB-2', 'hidden + visible', { changed: '2026-11-29T00:00:00Z' }); b.fields.issuelinks = [bare('HB-9'), bare('HB-3')];
+  const h = await healthReport([a, b, root('HB-3')], async () => { throw Object.assign(new Error('no'), { status: 403 }); }, { now });
+  assert.equal(h.unverifiedBlockedCount, 1);
+  assert.equal(h.blockedCount, 1);
+  assert.deepEqual(h.rootBlockers.find((x) => x.key === 'HB-3').frees, []); // HB-2 also waits on a blocker we cannot see
+});
+
+test('frees counts direct dependents across every fetched issue, not just the traced sample', async () => {
+  const waiting = Array.from({ length: 12 }, (_, n) => mk(`PP-${n + 10}`, `w${n}`, { blockedBy: ['PP-2'], changed: '2026-11-29T00:00:00Z' }));
+  const mid = mk('PP-2', 'mid', { blockedBy: ['PP-3'], changed: '2026-11-29T00:00:00Z' });
+  const issues = [...waiting, mid, root('PP-3')];
+  const h = await health(issues, { traceLimit: 2 }); // PP-2 itself is never traced
+  const r = h.rootBlockers.find((x) => x.key === 'PP-3');
+  assert.deepEqual(r.frees, ['PP-2']);
+  assert.match(h.today.find((t) => t.issue === 'PP-3').why, /frees PP-2/);
+});
+
+test('depth limit: a node cut deep is expanded again when a shorter path reaches it (either link order)', async () => {
+  const chain = { 'DD-0': ['DD-1', 'DD-5'], 'DD-1': ['DD-2'], 'DD-2': ['DD-3'], 'DD-3': ['DD-4'], 'DD-4': ['DD-5'], 'DD-5': ['DD-6'], 'DD-6': [] };
+  for (const reverse of [false, true]) {
+    const db = Object.fromEntries(Object.entries(chain).map(([k, v]) => [k, mk(k, k, { blockedBy: reverse ? [...v].reverse() : v })]));
+    const r = await traceBlockers('DD-0', async (k) => db[k]);
+    assert.deepEqual(r.rootBlockers.map((x) => x.key), ['DD-6'], `reverse=${reverse}`);
+  }
 });

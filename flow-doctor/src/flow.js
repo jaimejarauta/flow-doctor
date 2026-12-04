@@ -3,12 +3,20 @@ import { historyComplete } from './core.js';
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
 const WAIT = /blocked|wait|hold|backlog|to ?do|pending|review|queue|icebox/i; // name heuristic, no per-site config yet
-const BACKLOG = /backlog|to ?do|open|icebox|new|selected|ready|triage/i; // statuses before work starts
+// Statuses before work starts: whole names only, so "Ready for review" or "Renewal" are not mistaken for backlog.
+const BACKLOG = /^(backlog|to ?do|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i;
+// Terminal (finished) statuses by name, plus the issue's own status when it is Done. Time spent there is not work.
+const TERMINAL = /^(done|closed|resolved|completed?|released|cancel+ed|won'?t (do|fix)|rejected)$/i;
+const terminalTest = (issue) => {
+  const fin = issue.fields.status?.statusCategory?.key === 'done' ? issue.fields.status.name : null;
+  return (name) => name === fin || TERMINAL.test(name ?? '');
+};
 
 /** Completion time of a finished issue: the last transition into its (done) status category, so a reopened-and-redone issue uses its latest completion. Falls back to Resolution date. */
 export const completedAt = (i) => {
-  const t = Date.parse(i.fields.statuscategorychangedate ?? i.fields.resolutiondate);
-  return Number.isNaN(t) ? null : t;
+  // Each candidate is validated on its own, so an unparseable category date does not hide a valid Resolution date.
+  const t = [i.fields.statuscategorychangedate, i.fields.resolutiondate].map((d) => Date.parse(d)).find((x) => !Number.isNaN(x));
+  return t ?? null;
 };
 
 /** Status intervals [{status,from,to}] from the changelog. Ends at completion (finished) or now; later transitions are ignored. */
@@ -28,13 +36,13 @@ export function timeline(issue, now = Date.now()) {
 }
 
 /** Work start = entry into the first non-backlog status (creation if born in one). null = unknown (still in backlog, never worked, truncated history). */
-function startOf(issue, tl) {
+function startOf(issue, tl, isTerminal) {
   if (!historyComplete(issue) || issue.fields.status?.statusCategory?.key === 'new') return null;
-  const s = tl.find((t) => !BACKLOG.test(t.status))?.from;
-  const end = tl[tl.length - 1].to;
-  const done = issue.fields.status?.statusCategory?.key === 'done';
-  return s == null || (done && s >= end) ? null : s;
+  return tl.find((t) => !BACKLOG.test(t.status) && !isTerminal(t.status))?.from ?? null; // a ticket born in Done never shows work starting
 }
+
+/** Time from `s` spent in terminal statuses (a reopened issue's earlier Done spell). */
+const terminalMs = (tl, s, isTerminal) => tl.reduce((a, t) => a + (isTerminal(t.status) ? Math.max(0, t.to - Math.max(t.from, s)) : 0), 0);
 
 export function percentile(sorted, p) {
   if (!sorted.length) return null;
@@ -50,13 +58,13 @@ export function cycleStats(done, now = Date.now()) {
   for (const i of done) {
     // A Done issue with no completion timestamp would be timed up to "now": leave it out rather than invent a cycle.
     if (i.fields.status?.statusCategory?.key === 'done' && completedAt(i) == null) { noCompletion++; continue; }
-    const tl = timeline(i, now), s = startOf(i, tl);
+    const tl = timeline(i, now), isT = terminalTest(i), s = startOf(i, tl, isT);
     if (s == null) { excluded++; continue; }
     const end = tl[tl.length - 1].to;
-    cycles.push(+((end - s) / DAY).toFixed(2));
+    cycles.push(+((end - s - terminalMs(tl, s, isT)) / DAY).toFixed(2)); // a reopened issue's Done spell is not cycle time
     for (const t of tl) {
       const d = Math.max(0, t.to - Math.max(t.from, s));
-      if (!d) continue;
+      if (!d || isT(t.status)) continue;
       share[t.status] = (share[t.status] ?? 0) + d;
       total += d;
       if (!WAIT.test(t.status)) active += d;
@@ -82,7 +90,7 @@ export function agingWip(open, stats, now = Date.now()) {
   const { p50, p85 } = stats.cycleDays;
   if (p50 == null) return [];
   return open
-    .map((i) => { const s = startOf(i, timeline(i, now)); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s) / DAY).toFixed(1) }; })
+    .map((i) => { const tl = timeline(i, now), isT = terminalTest(i), s = startOf(i, tl, isT); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s - terminalMs(tl, s, isT)) / DAY).toFixed(1) }; })
     .filter((r) => r.ageDays != null)
     .filter((r) => r.ageDays > p50)
     .map((r) => ({ ...r, alert: r.ageDays > p85 ? 'overdue' : 'watch', note: `${r.ageDays}d old vs p50 ${p50}d / p85 ${p85}d` }))
@@ -118,13 +126,16 @@ export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = D
   const pw = (p) => { const v = percentile(res, p); return Number.isFinite(v) ? v : null; };
   const weeks = { p50: pw(50), p85: pw(85), p95: pw(95) };
   const unfinished = res.filter((x) => x === Infinity).length;
-  return { remaining, trials, dateBasis: 'UTC', weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, horizonWeeks: maxWeeks, beyondHorizonPct: Math.round((100 * unfinished) / trials), capped: weeks.p95 == null };
+  const completed = weekly.reduce((a, b) => a + b, 0), nonzeroWeeks = weekly.filter((x) => x > 0).length;
+  return { remaining, trials, dateBasis: 'UTC', sample: { completed, weeks: weekly.length, nonzeroWeeks, small: completed < 8 || nonzeroWeeks < 4 }, weeklyThroughputAvg: +(weekly.reduce((a, b) => a + b, 0) / weekly.length).toFixed(2), weeks, confidence: { p50: date(weeks.p50), p85: date(weeks.p85), p95: date(weeks.p95) }, horizonWeeks: maxWeeks, beyondHorizonPct: Math.round((100 * unfinished) / trials), capped: weeks.p95 == null };
 }
 
 /** History window in weeks: 12, or only the span actually fetched when the fetch was cut off (newest-first). */
 export function throughputWeeks(done, truncated, now = Date.now()) {
   const cs = done.map(completedAt).filter((c) => c != null);
-  return truncated && cs.length ? Math.min(12, Math.floor((now - Math.min(...cs)) / (7 * DAY))) /* complete weeks only; the cutoff week is dropped */ : 12;
+  if (!truncated) return 12;
+  // A capped fetch with no usable timestamp gives no trustworthy window at all.
+  return cs.length ? Math.min(12, Math.floor((now - Math.min(...cs)) / (7 * DAY))) /* complete weeks only; the cutoff week is dropped */ : 0;
 }
 
 /**
@@ -132,12 +143,14 @@ export function throughputWeeks(done, truncated, now = Date.now()) {
  * doneTruncated: history fetch hit the page budget, so only the newest weeks are trusted;
  * openTruncated: backlog size is a lower bound, so the default forecast is withheld.
  */
-export function flowReport(done, open, { now = Date.now(), remaining = open.length, doneTruncated = false, openTruncated = false } = {}) {
+export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
   const stats = cycleStats(done, now);
   const weeks = throughputWeeks(done, doneTruncated, now);
-  const fc = openTruncated && remaining === open.length
-    ? { remaining, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
-    : { ...forecast(weeklyThroughput(done, weeks, now), remaining, { now }), throughputWeeksUsed: weeks };
+  const explicit = remaining != null; // an omitted size is a lower bound when the open search was capped; an explicit one is trusted
+  const n = explicit ? remaining : open.length;
+  const fc = openTruncated && !explicit
+    ? { remaining: n, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
+    : { ...forecast(weeklyThroughput(done, weeks, now), n, { now }), throughputWeeksUsed: weeks };
   const agingAll = agingWip(open, stats, now);
-  return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, throughputWeeksUsed: weeks } };
+  return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
 }
