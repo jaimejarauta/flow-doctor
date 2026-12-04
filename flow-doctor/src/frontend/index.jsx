@@ -252,7 +252,7 @@ const App = () => {
         <TabPanel>
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.250">
-              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page budget). Counts are lower bounds.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page budget or 20 s time limit). Counts are lower bounds.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
               <Text>History of {plural(h.openCount, 'open issue')}: {h.historyCoverage.complete} complete, {h.historyCoverage.truncated} truncated, {h.historyCoverage.missing} missing. Only complete history counts toward stuck. {h.unverifiedBlockedCount > 0 && `${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unresolved blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
               <UnblockToday h={h} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
@@ -265,7 +265,7 @@ const App = () => {
         <TabPanel>
           <Loaded title="flow metrics" state={flow} retry={retryFlow}>{(f) => (
             <Stack space="space.250">
-              <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
+              <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget or 20 s time limit: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
               <Metrics f={f} />
               <Aging f={f} />
               <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
