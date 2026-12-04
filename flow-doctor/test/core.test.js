@@ -516,7 +516,7 @@ test('recentChanges: link added or removed and blockers finished in the last 24 
   const h = (n) => new Date(now - n * 3600000).toISOString();
   const withLog = (key, ...hist) => ({ ...mk(key, key), changelog: { histories: hist } });
   const open = [
-    withLog('XX-1', linkLog(h(2), 'This issue is blocked by RR-1')),
+    { ...withLog('XX-1', linkLog(h(2), 'This issue is blocked by RR-1')), fields: { ...mk('XX-1', 'XX-1', { blockedBy: ['RR-1'] }).fields } }, // the link is still there now
     withLog('XX-2', linkLog(h(3), null, 'This issue is blocked by RR-2')),
     withLog('XX-3', linkLog(h(120), 'This issue is blocked by RR-3')),
     { ...mk('XX-5', 'XX-5', { blockedBy: ['RR-7'] }), changelog: { histories: [linkLog(h(4), null, 'This issue is blocked by RR-6')] } }, // one link removed, another remains
@@ -617,10 +617,47 @@ test('standupBrief: never says "nothing" when something could not be checked, an
   assert.deepEqual(standupBrief(clean, none), ['Nothing needs unblocking today.', 'No issue became blocked or unblocked in the last 24 hours.']);
   const gaps = standupBrief({ ...clean, unverifiedBlockedCount: 2, unverifiedBlocked: ['PQ-1', 'PQ-2'], restrictedBlockers: ['ZZ-9'], partial: true }, none, { changesChecked: false });
   assert.ok(!gaps.some((l) => /^Nothing needs|^No issue became/.test(l)));
-  assert.deepEqual(gaps.slice(0, 2), ['No action is clear from what we could read.', 'We saw no change in the last 24 hours in what we could read.']);
+  assert.deepEqual(gaps.slice(0, 2), ['No single action is clear from what we could read.', 'We saw no change in the last 24 hours in what we could read.']);
   assert.ok(gaps.includes('2 issues (PQ-1, PQ-2) wait on blockers we could not check.'));
   assert.ok(gaps.includes('ZZ-9 is hidden by your permissions.'));
   assert.ok(gaps.includes('We could not check which blockers finished in the last 24 hours.'));
   const moved = standupBrief(clean, { becameBlocked: [{ issue: 'AA-1', by: 'BB-2' }], becameUnblocked: [{ issue: 'AA-3', reason: 'BB-4 was finished' }], stillBlocked: [{ issue: 'AA-5', reason: 'its link to BB-6 was removed, but it still waits on BB-7' }] });
   assert.deepEqual(moved.slice(1), ['AA-1 became blocked by BB-2 in the last 24 hours.', 'AA-3 was unblocked in the last 24 hours: BB-4 was finished.', 'AA-5 changed in the last 24 hours: its link to BB-6 was removed, but it still waits on BB-7.']);
+});
+
+test('buildGraph: an issue whose blockers are all Done is "clear", not a root; only what an open issue waits on is a root', async () => {
+  const db = {
+    'DD-1': mk('DD-1', 'finished', { done: true }),
+    'AA-1': mk('AA-1', 'only blocker is done', { blockedBy: ['DD-1'] }),
+    'BB-1': mk('BB-1', 'waits on a real blocker', { blockedBy: ['RR-1'] }),
+    'RR-1': mk('RR-1', 'the root'),
+  };
+  const open = Object.values(db).filter((i) => i.key !== 'DD-1');
+  const h = await healthReport(open, async (k) => db[k], { now });
+  const by = Object.fromEntries(h.graph.nodes.map((n) => [n.key, n.state]));
+  assert.deepEqual(by, { 'DD-1': 'done', 'AA-1': 'clear', 'BB-1': 'blocked', 'RR-1': 'root' });
+  assert.equal(h.graph.nodes.filter((n) => n.state === 'root').length, 1);
+});
+test('buildGraph: a node with no summary says why (hidden by permissions, or never fetched)', () => {
+  const open = [mk('AA-1', 'a', { blockedBy: ['ZZ-1', 'YY-1'] })];
+  const cache = new Map([['AA-1', open[0]], ['ZZ-1', null]]);
+  const g = buildGraph({ open, cache, rootBlockers: [], now });
+  assert.deepEqual([g.nodes.find((n) => n.key === 'ZZ-1').why, g.nodes.find((n) => n.key === 'YY-1').why], ['no-access', 'not-loaded']);
+});
+test('recentChanges: a link added and removed inside the window is neither, and a Done blocker is never "became blocked by"', () => {
+  const h = (n) => new Date(now - n * 3600000).toISOString();
+  const withLog = (key, blockers, ...hist) => ({ ...mk(key, key, { blockedBy: blockers }), changelog: { histories: hist } });
+  const open = [
+    withLog('XX-1', [], linkLog(h(5), 'This issue is blocked by RR-1'), linkLog(h(3), null, 'This issue is blocked by RR-1')), // there and gone
+    withLog('XX-2', ['DD-9'], linkLog(h(2), 'This issue is blocked by DD-9')),
+  ];
+  const done = [{ key: 'DD-9', fields: { summary: 'd', resolutiondate: h(30), status: { statusCategory: { key: 'done' } } } }];
+  const c = recentChanges(open, done, now);
+  assert.deepEqual([c.becameBlocked, c.becameUnblocked, c.stillBlocked], [[], [], []]);
+});
+test('standupBrief: a loop is mentioned and never reads as "nothing needs unblocking"', () => {
+  const none = { becameBlocked: [], becameUnblocked: [], stillBlocked: [] };
+  const lines = standupBrief({ today: [], stuck: [], unverifiedBlockedCount: 0, unverifiedBlocked: [], restrictedBlockers: [], partial: false, cycle: true }, none);
+  assert.ok(!lines.some((l) => /^Nothing needs unblocking/.test(l)));
+  assert.ok(lines.includes('Some issues wait on each other in a loop. A person has to break one link.'));
 });
