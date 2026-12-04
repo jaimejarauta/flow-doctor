@@ -1,0 +1,79 @@
+1
+00:00:00,350 --> 00:00:06,581
+A software team is running late. One task is stuck, waiting on work that nobody is watching.
+
+2
+00:00:06,980 --> 00:00:13,724
+Teams track tasks in Jira, as tickets called issues. An issue that waits for another one is blocked.
+
+3
+00:00:14,125 --> 00:00:18,394
+Flow Doctor finds the one issue to fix today, so the rest can move.
+
+4
+00:00:19,150 --> 00:00:24,100
+Here is an example. The billing migration is late. Jira says it is blocked.
+
+5
+00:00:24,500 --> 00:00:28,725
+It waits for new servers. And the servers wait for a security review.
+
+6
+00:00:29,125 --> 00:00:32,890
+The real cause sits at the end of the chain, where nobody is looking.
+
+7
+00:00:33,649 --> 00:00:38,882
+Flow Doctor follows the chain to the end. That last issue is the root blocker.
+
+8
+00:00:39,282 --> 00:00:44,531
+Finish the security review, and the servers can move. The migration comes next.
+
+9
+00:00:44,931 --> 00:00:48,943
+So you get one clear line: what to unblock today, and who to ask.
+
+10
+00:00:49,683 --> 00:00:53,075
+This is the real page inside Jira, called Flow health.
+
+11
+00:00:53,475 --> 00:00:58,916
+On top, what to unblock today. Here, one issue with no owner blocks 2 others.
+
+12
+00:00:59,316 --> 00:01:02,870
+Below, the health score, and each root blocker with its owner.
+
+13
+00:01:03,616 --> 00:01:08,491
+The score starts at 100. Blocked, stuck and duplicate issues lower it.
+
+14
+00:01:08,891 --> 00:01:13,123
+This test project scores 80. It lost 20 points to blocked work.
+
+15
+00:01:13,883 --> 00:01:19,079
+Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud.
+
+16
+00:01:19,479 --> 00:01:23,805
+It only reads your issues and the links between them. It stores nothing.
+
+17
+00:01:24,205 --> 00:01:32,182
+The same logic serves the Jira page, and AI assistants through MCP: a standard way for them to use tools.
+
+18
+00:01:32,916 --> 00:01:35,246
+So your AI assistant can ask it too.
+
+19
+00:01:35,646 --> 00:01:41,686
+This is the real tool result, from the same test project: the score, and one action for today.
+
+20
+00:01:42,449 --> 00:01:48,237
+Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.

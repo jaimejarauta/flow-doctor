@@ -1,0 +1,15 @@
+A software team is running late. One task is stuck, waiting on work that nobody is watching. Teams track tasks in Jira, as tickets called issues. An issue that waits for another one is blocked. Flow Doctor finds the one issue to fix today, so the rest can move.
+
+Here is an example. The billing migration is late. Jira says it is blocked. It waits for new servers. And the servers wait for a security review. The real cause sits at the end of the chain, where nobody is looking.
+
+Flow Doctor follows the chain to the end. That last issue is the root blocker. Finish the security review, and the servers can move. The migration comes next. So you get one clear line: what to unblock today, and who to ask.
+
+This is the real page inside Jira, called Flow health. On top, what to unblock today. Here, one issue with no owner blocks two others. Below, the health score, and each root blocker with its owner.
+
+The score starts at one hundred. Blocked, stuck and duplicate issues lower it. This test project scores eighty. It lost twenty points to blocked work.
+
+Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud. It only reads your issues and the links between them. It stores nothing. The same logic serves the Jira page, and AI assistants through M C P: a standard way for them to use tools.
+
+So your AI assistant can ask it too. This is the real tool result, from the same test project: the score, and one action for today.
+
+Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.
