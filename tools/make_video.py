@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build docs/video/flow-doctor-demo-<ver>.mp4 (+ .srt, narration-<ver>.txt), ver = v2 by default: animated diagrams drawn
+"""Build docs/video/flow-doctor-demo-<ver>.mp4 (+ .srt, narration-<ver>.txt), ver = v3 by default (v2 builds only from git history): animated diagrams drawn
 in tools/video_<ver>.html, narrated by the script in tools/narration_<ver>.py.
 
 From the repo root:
@@ -16,9 +16,11 @@ tools/record_jira.py, or a frame marked PLACEHOLDER when that file is missing.
 What is on screen and where it comes from:
  - the chain and "unblock today" card: the seed project (flow-doctor/fixtures/demo-issues.json) run through the app's own
    healthReport and traceBlockers at build time. The fixture has no owner names, so the name on the card is made up.
- - the score and the assistant's answer: the answer our assistant gave on the test site, quoted in ANSWER below. The build
-   replays that project (3 open issues, 2 blocked by the third, which has no owner) through healthReport and fails if
-   the score, the points lost or the action differ from the quote. The screenshot shows the same project.
+ - the score and the tool result: docs/video/assets/project-health-ft.json is the raw output of one real call of the deployed
+   app's project-health tool on the test site (made with the `claude` CLI, read-only). The build replays that project (3 open
+   issues, 2 blocked by the third, which has no owner) through healthReport and fails if the score, the points lost, the
+   action or the freed issues differ from the capture. Its `why` text may differ: it is the deployed app's wording. The
+   screenshot shows the same project.
  - the "built on" scene: flow-doctor/manifest.yml. The build fails if the app gains a scope beyond read:jira-work,
    storage, a remote or external egress, or loses the project page or the MCP module.
 No logos, no third-party media, voice only. Frames are HTML rendered by Chromium with CSS animations seeked to the frame
@@ -28,17 +30,15 @@ import hashlib, importlib, json, os, re, shutil, struct, subprocess, sys, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent; os.chdir(ROOT); sys.path.insert(0, str(ROOT / "tools"))
-VER = next((a for a in sys.argv[1:] if not a.startswith("-")), "v2"); N = importlib.import_module(f"narration_{VER}"); NARR = N.NARR
+VER = next((a for a in sys.argv[1:] if not a.startswith("-")), "v3"); N = importlib.import_module(f"narration_{VER}"); NARR = N.NARR
 
 B = ROOT / "build" / VER; CACHE = ROOT / "build" / "cache"; OUT = ROOT / "docs" / "video"; SHOT = ROOT / "build" / "jira" / "health.png"
 PAGE = ROOT / "tools" / f"video_{VER}.html"; FFMPEG = shutil.which("ffmpeg")
 W, H, FPS, SR = 1920, 1080, 30, 24000
 LEAD, GAP, TAIL = N.PAUSES
 MAX_SECONDS = 180  # our own cap (docs/VIDEO_SCRIPT.md); the rules allow just under 5:00
-ANSWER = ('FT scores 80/100. All 20 lost points come from blocked work. Nothing is stuck and there are no duplicates. '
-          'Open issues: 3, and 2 of them (FT-1 and FT-2) are blocked. Root blocker: FT-3 ("C"), in Por hacer, has no assignee... '
-          "Today's action: give FT-3 an owner.")
-PROMPT = "Give me a health check of project FT. What do we unblock first?"
+REAL = ROOT / "docs" / "video" / "assets" / "project-health-ft.json"
+PROMPT = "Use the Flow Doctor project-health tool on project FT and print only the raw JSON result"  # what was asked in that call
 LABELS = {"D-4": ("Billing migration", "billing"), "D-5": ("New servers", "cluster"), "D-6": ("Security review", "security review")}  # short card title, word its real summary must contain
 OWNER = "Ana"
 NODE = r'''
@@ -66,18 +66,22 @@ def clip(spoken):  # the same key tools/tts_kokoro.py writes
 def collect():
     """Run the app's own logic, check everything the video shows or says against it, and return the data for the page."""
     r = json.loads(subprocess.run(["node", "--input-type=module", "-e", NODE, OWNER], capture_output=True, text=True, check=True).stdout)
-    top, t, ft = r["seed"]["today"][0], r["trace"]["tree"], r["ft"]
+    t, ft = r["trace"]["tree"], r["ft"]
     walk = [t["key"], t["blockedBy"][0]["key"], t["blockedBy"][0]["blockedBy"][0]["key"]]
     assert walk == list(LABELS) and [x["key"] for x in r["trace"]["rootBlockers"]] == [walk[-1]], walk
-    assert top["issue"] == walk[-1] and top["unblocks"] == walk[:2] and top["action"] == f"Ask {OWNER} to clear {walk[-1]}", top
+    # finishing the review frees only the issue that waits on it directly; the billing migration still waits on the servers
+    # (the card shows this one chain: the seed project ranks another root first, which the video does not claim)
+    top = next(x for x in r["seed"]["rootBlockers"] if x["key"] == walk[-1])
+    assert top["frees"] == walk[1:2] and top["assignee"] == OWNER and set(top["blocks"]) == set(walk[:2]), top
     assert all(word in r["summary"][k].lower() for k, (_, word) in LABELS.items()), r["summary"]
     lost = ft["scoreBreakdown"]
     assert (ft["score"], lost["blocked"], lost["stuck"], lost["duplicates"], ft["openCount"], ft["blockedCount"]) == (80, 20, 0, 0, 3, 2), ft
     assert ft["today"][0]["action"] == "Assign an owner to FT-3" and ft["today"][0]["unblocks"] == ["FT-1", "FT-2"], ft["today"]
-    page = PAGE.read_text(); bubble = re.sub(r"<[^>]+>", "", re.search(r'<div class="bub card" .*?</div>', page, re.S)[0])
-    assert all(part.strip() in ANSWER for part in bubble.split("…")), bubble  # the answer on screen is the quote, only cut
+    page = PAGE.read_text(); real = json.loads(REAL.read_text()); rt = real["today"][0]
+    assert (real["score"], real["scoreBreakdown"]) == (ft["score"], lost), real  # the capture and the replay agree
+    assert (rt["issue"], rt["assignee"], rt["action"], rt["unblocks"]) == ("FT-3", "UNASSIGNED", ft["today"][0]["action"], ft["today"][0]["unblocks"]), rt
     said = set(re.findall(r"\d+", " ".join(cap for beats in NARR.values() for _, cap in beats)))
-    assert said <= {"100", str(ft["score"]), str(lost["blocked"]), str(len(top["unblocks"]))}, said
+    assert said <= {"100", str(ft["score"]), str(lost["blocked"]), str(len(top["frees"])), str(ft["blockedCount"])}, said
     manifest = (ROOT / "flow-doctor" / "manifest.yml").read_text()
     assert re.search(r"scopes:\n\s+- read:jira-work\n(?!\s+- )", manifest) and "jira:projectPage" in manifest and "rovo:mcp" in manifest, "manifest"
     assert not re.search(r"\b(external|remotes?|storage|sql|kvs)\b", manifest), "the app is no longer read-only, storage-free and egress-free"
@@ -85,8 +89,8 @@ def collect():
     shot = None
     if SHOT.exists():
         w, h = struct.unpack(">II", SHOT.read_bytes()[16:24]); shot = {"src": SHOT.as_uri(), "w": w, "h": h, "sha": hashlib.sha1(SHOT.read_bytes()).hexdigest()}
-    return {"chain": [{"key": k, "label": LABELS[k][0]} for k in walk], "top": {"owner": top["assignee"], "frees": len(top["unblocks"])},
-            "ft": {"score": ft["score"], "lost": lost["blocked"], "prompt": PROMPT}, "shot": shot, "assets": assets}
+    return {"chain": [{"key": k, "label": LABELS[k][0]} for k in walk], "top": {"owner": top["assignee"], "frees": len(top["frees"])},
+            "ft": {"score": ft["score"], "lost": lost["blocked"]}, "real": {**real, "prompt": PROMPT}, "shot": shot, "assets": assets}
 
 
 def timeline():
