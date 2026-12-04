@@ -68,13 +68,13 @@ const Table = ({ head, rows }) => (
 
 const NothingToUnblock = ({ h }) => {
   const hidden = h.unverifiedBlockedCount > 0
-    ? `${plural(h.unverifiedBlockedCount, 'issue')} ${h.unverifiedBlockedCount === 1 ? 'waits' : 'wait'} on issues you can't see or that could not be looked up, so no action can be named for ${h.unverifiedBlockedCount === 1 ? 'it' : 'them'}.`
+    ? `${plural(h.unverifiedBlockedCount, 'issue')} ${h.unverifiedBlockedCount === 1 ? 'waits' : 'wait'} on blockers you can't see or that we could not look up. We name no action for ${h.unverifiedBlockedCount === 1 ? 'it' : 'them'}.`
     : '';
   if (!h.blockedCount && hidden) return <EmptyState header="Blocked by issues you can't see" description={hidden} />;
-  if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or has been idle past the threshold." />;
+  if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or idle past the threshold." />;
   const why = h.cycle
-    ? 'Some of them wait on each other in a loop, so no single issue is the root. Remove one of the "is blocked by" links to break it.'
-    : 'Their blockers are hidden by your permissions or were cut at the trace limit, so no root blocker could be named.';
+    ? 'Some wait on each other in a loop, so none is the root. Remove one "is blocked by" link to break it.'
+    : 'Their blockers are hidden by your permissions or were past the trace limit, so we found no root blocker.';
   return <EmptyState header="No single blocker to clear" description={`${plural(h.blockedCount, 'issue')} blocked. ${why} ${hidden}`.trim()} />;
 };
 
@@ -174,7 +174,7 @@ const Metrics = ({ f }) => (f.sample ? (
     <Inline space="space.150" shouldWrap>
       <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
       <Stat label="Flow efficiency" value={`${f.flowEfficiencyPct}%`} hint="time not spent waiting" />
-      <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart + f.excludedNoCompletion ? `${f.excludedUnknownStart + f.excludedNoCompletion} skipped, start or completion unknown` : 'finished issues, 12 weeks'} />
+      <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart + f.excludedNoCompletion ? `${f.excludedUnknownStart + f.excludedNoCompletion} skipped: start or finish unknown` : 'finished, last 12 weeks'} />
     </Inline>
     <Table
       head={['Status', 'Days', 'Share']}
@@ -210,8 +210,8 @@ const Forecast = ({ fc, weeksUsed }) => {
   return (
     <Stack space="space.100">
       <Heading size="medium">Forecast</Heading>
-      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If throughput stays like that and no scope is added, {plural(fc.remaining, 'open issue')} will be done by these dates (UTC) in 50%, 85% and 95% of {fc.trials.toLocaleString('en-US')} simulated runs.</Text>
-      {fc.sample.small && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or few active weeks: treat these dates as rough.</Text></SectionMessage>}
+      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If throughput stays the same and no scope is added, these are the dates (UTC) by which {plural(fc.remaining, 'open issue')} would be done in 50%, 85% and 95% of {fc.trials.toLocaleString('en-US')} simulated runs.</Text>
+      {fc.sample.small && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or active weeks. Treat these dates as rough.</Text></SectionMessage>}
       <Table
         head={['Confidence', 'Done by', 'Weeks']}
         rows={[['50%', 'p50'], ['85%', 'p85'], ['95%', 'p95']].map(([label, p]) => [
@@ -256,8 +256,8 @@ const App = () => {
         <TabPanel>
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.250">
-              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page budget or 20 s time limit). Counts are lower bounds.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
-              <Text>History of {plural(h.openCount, 'open issue')}: {h.historyCoverage.complete} complete, {h.historyCoverage.truncated} truncated, {h.historyCoverage.missing} missing. Only complete history counts toward stuck. {h.unverifiedBlockedCount > 0 && `${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unresolved blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
+              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 20 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              <Text>History of {plural(h.openCount, 'open issue')}: {h.historyCoverage.complete} complete, {h.historyCoverage.truncated} truncated, {h.historyCoverage.missing} missing. Only complete history counts toward stuck. {h.unverifiedBlockedCount > 0 && `${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
               <UnblockToday h={h} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />

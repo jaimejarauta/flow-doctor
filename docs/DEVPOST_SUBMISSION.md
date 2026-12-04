@@ -1,0 +1,103 @@
+# Devpost submission fields
+
+**Project name:** Flow Doctor
+
+**Tagline:** Ask what to unblock today and get up to three named actions from your Jira data.
+
+**Category:** Apps for Software Teams (issue triage)
+
+**Bonus category:** Best app with Atlassian MCP (`rovo:mcp`, with open-source `skill.md`)
+
+**Video (public YouTube, under 5 min):** https://youtu.be/y8Y4bL26eZE (animated explainer, the real Flow health page, and a real `project-health` result from our test project; the chain example is illustrative)
+
+**Install link (Forge "start sharing your app"):** [INSTALL_LINK]
+
+**Code repository:** https://github.com/jaimejarauta/flow-doctor (public, MIT)
+
+**Built with:** forge, rovo-mcp, atlassian-mcp, jira-rest-api, javascript, node.js, ui-kit
+
+## Project description
+
+### Inspiration
+A stand-up ends with one question. Three tickets are marked blocked, so which do we clear first? (An illustrative scenario, not a specific incident.)
+
+Jira shows each ticket. It does not show that two of them wait on the same security review, which nobody owns. Dashboards count blocked issues. They do not name the one to clear.
+
+
+### What it does
+Flow Doctor names the blocked issue to clear first, and the person to ask.
+
+Three terms. An issue is a Jira ticket. A root blocker is an open issue that others wait on and that waits on nothing open itself. An issue is freed when clearing the root blocker leaves it with no open blocker.
+
+It comes in two forms. Six read-only tools run on the Atlassian MCP server, for Rovo and any MCP client. The same data also appears on a **Flow health** project page in Jira, in two tabs: Health, and Flow and forecast.
+
+The main tool, `project-health`, returns up to three actions for today. Each names an issue, its owner, and the issues it frees. For example: "Ask Ana to clear D-6. Clearing it frees D-5. D-4 stays blocked until D-5 is done." (Illustrative, with made-up owners.) It also returns stuck issues, possible duplicates, and a health score from 0 to 100.
+
+Five narrower tools cover the rest: `trace-blockers`, `find-stuck-issues`, `find-similar-issues`, `flow-metrics` (cycle time, waiting time, where work piles up) and `forecast-delivery` (delivery dates simulated from past weekly throughput).
+
+### How we built it
+Flow Doctor is a Forge app with one read-only scope. Every call runs as the signed-in user, so Jira permissions apply.
+
+The blocker walk and the ranking run inside the Forge function, so the model gets a short answer instead of raw issues. Root blockers are ranked by issues freed, then by issues further down the chain, then by idle time.
+
+The health score is 100 minus a penalty for each share of stuck, blocked and duplicate issues. It is a heuristic, and the breakdown shows what cost the points.
+
+72 offline tests run without a Jira site.
+
+
+### Meeting the technical requirement
+The manifest has `rovo:mcp`, `action`, `function` and `jira:projectPage` modules. The app reads Jira through REST v3 and serves its tools at `mcp.atlassian.com/forge/<app-id>`. It includes the `app.rovo` metadata Atlassian requires from 2027-01-05. The latest Forge CLI does not know that key yet, so its schema check flags it, and `forge lint` passes. We built the app on Forge after 2026-10-27.
+
+
+### Bonus: Best app with Atlassian MCP
+The six tools are the product. The project page is a second client of the same functions.
+
+`skill.md` is an open-source skill for other agents. It maps questions to tools, gives four playbooks, and says what an agent must tell the user when data is missing or partial.
+
+
+### Challenges
+`rovo:mcp` is in preview. A site admin must turn the tools on (Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor), and the client must authorize against the same site.
+
+Issues created through the REST API have no status history, so a daily script moves demo issues forward to build some.
+
+An early version called an issue with no history "28 days stuck". Now such an issue has no age and is left out of the stuck count.
+
+
+### Accomplishments
+Dependency links become named next actions that anyone can check in Jira. Gaps in the data are reported, not filled in.
+
+
+### What we learned
+Agents work better with tools shaped like team questions than with thin API wrappers. Running as the caller makes it reasonable to share one MCP server with a whole team.
+
+
+### What's next
+Write actions behind confirmation, such as assigning an owner. We did not build them because we could not verify how `rovo:mcp` confirms writes. After that, a per-site list of waiting statuses.
+
+
+### Limits
+- Read-only.
+- Each search reads at most 500 issues. Finished work covers the last 84 days.
+- Blockers are links of type Blocks, or any type labelled "is blocked by". Other custom link types are not detected.
+- Ranking traces the first 10 blocked issues.
+- Blockers the user cannot see are reported as unverified, not counted as blocking.
+- Duplicate detection compares words, not meaning.
+- A new project has no history. Stuck counts and forecasts stay thin until issues age and resolve.
+- Each call stops after 20 seconds and returns what it has, marked partial.
+
+## Testing instructions for judges
+1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
+2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
+3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
+4. Expected on the Health tab: one action, "Assign an owner to KEY-2" (or "Ask <name> to clear KEY-2" if Jira auto-assigns), freeing KEY-1 and KEY-3; score 80 / 100. The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: resolve KEY-2 and refresh; the blocked count drops to 0 and the score to 100.
+5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview). A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool. Custom agents in Rovo Studio and compatible external MCP clients can then use them. For an external client, run `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`, then `/mcp`, authorize in the browser (select the same site you enabled the tools on), and ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
+6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blocked by issues you can't see". Forecasts need Done issues from the last 84 days.
+
+## Third party / AI tools statement
+- Third party: four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit's dependency tree (`@forge/react`) and is not a direct dependency. No other runtime dependencies. No external services or LLM calls at runtime.
+- AI tools: AI coding assistants helped write the code and docs under our direction. The demo video voice is generated locally with the Kokoro-82M text-to-speech model (voice `af_heart`). No API keys are needed or committed.
+- Illustrative content: the stand-up scenario in the description and the billing-migration chain in the video are illustrative, not a recorded team incident. The example action (D-6) is from seed data with made-up owners and ages. The `project-health` result in the video is real: raw output of the deployed app on our test project, trimmed to the fields shown.
+- Data: Flow Doctor stores no Jira data; the app has no external egress. An MCP client you connect receives the tool results you request and applies its own policy (PRIVACY.md).
+
+## Screenshots to upload
+Flow health page, Health tab (score, root-blocker table, stuck list): `docs/video/assets/flow-health-ft.png`. Add the Flow and forecast tab and an MCP client showing the `project-health` call only once captured; the repo has just the Health image.
