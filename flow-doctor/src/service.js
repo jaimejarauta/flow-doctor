@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { flowReport, forecast, weeklyThroughput, throughputWeeks } from './flow.js';
-import { stuckReport, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
+import { stuckReport, unknownAge, traceBlockers, similarIssues, healthReport, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
@@ -39,7 +39,7 @@ export async function stuck({ projectKey: p, days = 7 }) {
   const rows = stuckReport(issues, nDays(days));
   const c = capList(rows, STUCK_LIMIT);
   // truncated: the list was cut to STUCK_LIMIT; partial: the search itself hit its page cap. Clients must report both.
-  return { project: p, thresholdDays: nDays(days), total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, issues: c.items };
+  return { project: p, thresholdDays: nDays(days), total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, unknownAgeCount: unknownAge(issues).length, issues: c.items };
 }
 
 export async function blockers({ issueKey: k }) {
@@ -80,5 +80,5 @@ export async function forecastDelivery({ projectKey: p, remaining }) {
   const n = remaining == null ? o.issues.length : Number(remaining);
   const weeks = throughputWeeks(d.issues, d.truncated);
   const fc = o?.truncated ? { remaining: n, error: `Open backlog exceeds ${n} fetched issues: pass "remaining" explicitly` } : forecast(weeklyThroughput(d.issues, weeks), n);
-  return { project: p, partial: { done: d.truncated, open: Boolean(o?.truncated) }, ...fc };
+  return { project: p, partial: { done: d.truncated, open: Boolean(o?.truncated) }, ...fc, throughputWeeksUsed: weeks };
 }

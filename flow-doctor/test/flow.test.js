@@ -123,3 +123,20 @@ test('aging WIP list is capped at 10 with total/returned/truncated', () => {
   const r = flowReport(done, open, { now });
   assert.deepEqual([r.agingTotal, r.agingReturned, r.agingTruncated, r.aging.length], [13, 10, true, 10]);
 });
+
+test('a Done issue with no completion timestamp is excluded from cycle stats, not timed up to now', () => {
+  const noStamp = mk('X-1', 30, [], undefined); // Done, empty history, no resolutiondate, no statuscategorychangedate
+  const good = a();
+  const s = cycleStats([noStamp, good], now);
+  assert.deepEqual([s.sample, s.excludedNoCompletion], [1, 1]);
+  assert.equal(s.cycleDays.p50, 10);
+  assert.notEqual(s.bottleneck, 'Done');
+  assert.equal(cycleStats([noStamp], now).flowEfficiencyPct, null);
+});
+
+test('forecast results carry the throughput weeks actually used', () => {
+  const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
+  const open = [mk('O-1', 5, [], null, 'To Do')];
+  assert.equal(flowReport(done, open, { now }).forecast.throughputWeeksUsed, 12);
+  assert.equal(flowReport(done, open, { now, doneTruncated: true }).forecast.throughputWeeksUsed, 0);
+});
