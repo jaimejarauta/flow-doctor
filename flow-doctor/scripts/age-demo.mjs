@@ -2,10 +2,13 @@
 // One "day" of realistic progress on the DEMO project, so flow metrics and the forecast get real status history.
 // Moves 2-4 unlinked issues one status-category step (new -> indeterminate -> done). Issues with "blocks" links are left
 // alone so stuck/blocker detection keeps targets. Idempotent per calendar day via scripts/.age-state.json (gitignored).
-// Usage: node scripts/age-demo.mjs [--dry-run] [--force]      (token + email come from the macOS Keychain "jira-api-token"; never printed)
+// Usage: JIRA_SITE=yoursite.atlassian.net node scripts/age-demo.mjs [--dry-run] [--force]
+// Token + email come from the macOS Keychain item "jira-api-token" (never printed). --dry-run is NOT offline: it reads the Keychain,
+// authenticates to Jira and searches and lists transitions; it only skips the transitions that change issues.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-const SITE = process.env.JIRA_SITE || 'jaimejarauta.atlassian.net', PROJECT = 'DEMO';
+const SITE = process.env.JIRA_SITE, PROJECT = process.env.JIRA_PROJECT || 'DEMO';
+if (!SITE) { console.error('Set JIRA_SITE (e.g. yoursite.atlassian.net); there is no default site'); process.exit(1); }
 const dry = process.argv.includes('--dry-run'), force = process.argv.includes('--force');
 const STATE = new URL('./.age-state.json', import.meta.url);
 const today = new Date().toISOString().slice(0, 10);
@@ -52,4 +55,4 @@ for (const i of chosen) {
   moved.push(i.key);
 }
 if (!dry) { state.days[today] = moved; writeFileSync(STATE, JSON.stringify(state, null, 1)); }
-console.log(`${moved.length} issue(s) moved (${eligible.length} eligible, ${(res.issues ?? []).length - eligible.length} left alone for stuck/blocker demos).`);
+console.log(`${dry ? '[dry run, authenticated reads only] ' : ''}${moved.length} issue(s) ${dry ? 'would be moved' : 'moved'} (${eligible.length} eligible, ${(res.issues ?? []).length - eligible.length} left alone for stuck/blocker demos).`);

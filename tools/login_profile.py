@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import Error, sync_playwright
 
 PROFILE = Path(__file__).resolve().parent.parent / "build" / "jira-profile"
-SITES = ("flowdoctor-test.atlassian.net", "jaimejarauta.atlassian.net")  # the test site to log in to, then the demo site to check
+SITES = tuple(sys.argv[1:]) or sys.exit("Usage: login_profile.py <site> [more sites], e.g. yoursite.atlassian.net")  # first site is logged in to, the rest are checked
 WAIT_MINUTES = 15
 
 
@@ -30,6 +30,6 @@ if __name__ == "__main__":
                 if time.time() > end: sys.exit("Timed out before the login finished. Run the script again.")
                 ctx.pages[0].wait_for_timeout(2000)  # raises if the window is closed
             for site in SITES: print(f"{site}: {'signed in' if signed_in(ctx, site) else 'no access with this account'}")
-            ctx.close(); print("Profile saved. Next: uv run --with playwright python tools/record_jira.py")
+            ctx.close(); print("Profile saved. Next: uv run --with playwright python tools/record_jira.py <site> <project>")
         except Error:
             sys.exit("The window was closed before the login finished. Run the script again.")
