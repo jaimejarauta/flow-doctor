@@ -32,10 +32,11 @@ function useCall(name, payload) {
 
 const Loaded = ({ title, state, retry, children }) => {
   if (state.loading) return <Spinner label={`Loading ${title}`} />;
-  if (state.error) {
+  const error = state.error || (state.data?.unavailable && "Couldn't read issues in time, try again");
+  if (error) {
     return (
       <SectionMessage appearance="error" title={`${title} could not be loaded`}>
-        <Text>{state.error}</Text>
+        <Text>{error}</Text>
         <Button onClick={retry}>Try again</Button>
       </SectionMessage>
     );
@@ -240,8 +241,8 @@ const App = () => {
     <Stack space="space.200">
       <Inline space="space.150" alignBlock="center" spread="space-between">
         <Inline space="space.150" alignBlock="center">
-          {health.data && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100</Lozenge>}
-          {health.data && <Text>{plural(health.data.openCount, 'open issue')}</Text>}
+          {health.data && !health.data.unavailable && <Lozenge appearance={scoreAppearance(health.data.score)} isBold>{health.data.score} / 100</Lozenge>}
+          {health.data && !health.data.unavailable && <Text>{plural(health.data.openCount, 'open issue')}</Text>}
         </Inline>
         <Select
           spacing="compact"

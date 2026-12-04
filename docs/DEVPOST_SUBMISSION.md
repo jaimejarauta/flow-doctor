@@ -56,7 +56,7 @@ The six tools are the product. The project page is a second client of the same f
 
 
 ### Challenges
-`rovo:mcp` is in preview. A site admin must turn the tools on (Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor), and the client must authorize against the same site.
+`rovo:mcp` is in preview. A site admin must turn the tools on (Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor), each user needs an app consent entry (open Flow health once), and the client must authorize against the same site.
 
 Issues created through the REST API have no status history, so a daily script moves demo issues forward to build some.
 
@@ -90,7 +90,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
 4. Expected on the Health tab: one action, "Assign an owner to KEY-2" (or "Ask <name> to clear KEY-2" if Jira auto-assigns), freeing KEY-1 and KEY-3; score 80 / 100. The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: resolve KEY-2 and refresh; the blocked count drops to 0 and the score to 100.
-5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview). A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool. Custom agents in Rovo Studio and compatible external MCP clients can then use them. For an external client, run `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`, then `/mcp`, authorize in the browser (select the same site you enabled the tools on), and ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
+5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview). A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool. Each user must also have an app consent entry in their Connected apps (id.atlassian.com/manage-profile/apps); without it, calls from a client can fail, so open Flow health once as that user first. Custom agents in Rovo Studio and compatible external MCP clients can then use them. For an external client, run `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`, then `/mcp`, authorize in the browser (select the same site you enabled the tools on), and ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
 6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blocked by issues you can't see". Forecasts need Done issues from the last 84 days.
 
 ## Third party / AI tools statement

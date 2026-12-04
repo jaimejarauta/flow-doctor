@@ -221,3 +221,13 @@ test('the same workload gets the same history window with and without `remaining
   assert.equal(implicit.throughputWeeksUsed, 12);
   assert.deepEqual([explicit.throughputWeeksUsed, explicit.weeks, explicit.sample], [implicit.throughputWeeksUsed, implicit.weeks, implicit.sample]);
 });
+
+test('a stalled open search gives no forecast, never a rosier one', () => {
+  const done = [mk('D-1', 30, [[20, 'To Do', 'In Progress'], [3, 'In Progress', 'Done']], 3)];
+  const r = forecastFor(done, [], { now, remaining: 5, openTruncated: true });
+  assert.match(r.error, /open issues/);
+  assert.equal(r.confidence, undefined);
+  // a cut search that did return issues keeps the window set by the oldest of them
+  const cut = forecastFor(done, [mk('O-1', 85, [], null, 'To Do')], { now, remaining: 5, openTruncated: true });
+  assert.equal(cut.throughputWeeksUsed, 12);
+});

@@ -396,3 +396,35 @@ test('hidden blockers never read as "open" in the action text, and are exposed a
   assert.match(t.why, /hidden or unverifiable/);
   assert.doesNotMatch(t.why, /other open/);
 });
+
+test('paginate: a failed first page is unavailable, a later failure is only cut', async () => {
+  const first = await paginate(async () => { throw new Error('Jira 500'); }, 5);
+  assert.deepEqual([first.unavailable, first.truncated, first.issues.length, first.error], [true, true, 0, 'Jira 500']);
+  let n = 0;
+  const later = await paginate(async () => { if (n++) throw new Error('Jira 500'); return { issues: [1], nextPageToken: 't' }; }, 5);
+  assert.deepEqual([later.unavailable, later.truncated, later.issues.length], [false, true, 1]);
+  assert.equal((await paginate(async () => ({ issues: [] }), 5)).unavailable, false);
+});
+
+// Nine blocked issues; the first waits on 40 open leaves, the others on one root each.
+const nine = () => {
+  const db = { 'S-1': mk('S-1', 'wide', { blockedBy: Array.from({ length: 40 }, (_, i) => `L-${i}`) }) };
+  for (let i = 0; i < 40; i++) db[`L-${i}`] = mk(`L-${i}`, `leaf ${i}`);
+  for (let i = 2; i <= 9; i++) { db[`S-${i}`] = mk(`S-${i}`, `issue ${i}`, { blockedBy: [`R-${i}`] }); db[`R-${i}`] = mk(`R-${i}`, `root ${i}`); }
+  return db;
+};
+test('healthReport: one wide trace cannot starve the other eight', async () => {
+  const db = nine();
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now });
+  assert.equal(h.blockedTraced, 9);
+  assert.equal(h.rankingSubset, false);
+  assert.equal(h.traceTruncated, true); // the wide one is still cut, and says so
+  for (let i = 2; i <= 9; i++) assert.ok(h.rootBlockers.some((r) => r.key === `R-${i}`));
+});
+test('healthReport: an issue is traced only if its start node was visited; the rest set rankingSubset', async () => {
+  const db = nine();
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now, nodeBudget: 5 });
+  assert.equal(h.blockedTraced, 5);
+  assert.equal(h.blockedCount, 9);
+  assert.equal(h.rankingSubset, true);
+});

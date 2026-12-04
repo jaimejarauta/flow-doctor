@@ -8,7 +8,7 @@ description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for
 Six read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
 
 ## Setup
-1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then.
+1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client.
 2. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. Any MCP client with HTTP transport works.
 3. Run `/mcp`, authorize once in the browser and select the same site you enabled the tools on, then ask "What should we unblock in PAY?".
 

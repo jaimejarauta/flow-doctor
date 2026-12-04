@@ -36,7 +36,7 @@ Use the install link in the Devpost entry. You need a Jira Cloud site where you 
 
 1. Install the app on the site.
 2. Open a project and choose **Flow health** in the project tabs. In new Jira navigation, click **+** at the end of the tabs, then **Flow health**.
-3. To use the tools from an agent, a site admin opens Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turns on each tool. The tools are off until then. The panel needs none of this. `rovo:mcp` is in preview.
+3. To use the tools from an agent, a site admin opens Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turns on each tool. The tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client. The panel needs none of this. `rovo:mcp` is in preview.
 
 Custom agents in Rovo Studio and compatible external MCP clients can then use the tools. For an external client, run this with the install link's endpoint:
 
