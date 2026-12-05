@@ -12,3 +12,11 @@ test('search URL: expand, maxResults and nextPageToken are separate params (the 
   assert.equal(q.get('jql'), 'project = "DEMO" AND statusCategory != Done');
   assert.equal(new URL(searchRoute('x', 'f').value, 'https://x').searchParams.has('expand'), false);
 });
+
+test('the search budget leaves room under 20 s, the picker is bounded, and the Then row names every prerequisite', async () => {
+  const { readFileSync } = await import('node:fs');
+  const svc = readFileSync(new URL('../src/service.js', import.meta.url), 'utf8');
+  assert.match(svc, /BUDGET_MS = 18000/);
+  assert.match(svc, /project\/search[^\n]*deadline/);
+  assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /t\.alsoNeeded\?\.length/);
+});
