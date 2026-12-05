@@ -153,8 +153,13 @@ export function recentChanges(open, done, now = Date.now(), hours = 24) {
     if (added.length && removed.length) {
       const was = [...now_.filter((k) => !byBlocker.has(k)), ...removed.filter((k) => !(cache.get(k) && isDone(cache.get(k))))];
       if (was.length) {
-        // Removing the old link before adding the new one leaves a gap, unless another blocker (untouched in the window) held the issue throughout.
-        const t = (ks, f) => f(...ks.map((k) => byBlocker.get(k)[0].at)), gap = !now_.some((k) => !byBlocker.has(k)) && t(removed, Math.min) < t(added, Math.min);
+        // Replay the edits in order: it was briefly unblocked only if the blocker set was empty at some moment.
+        const set = new Set(was), tracked = new Set([...was, ...added]);
+        let gap = false;
+        for (const l of [...byBlocker.values()].flat().filter((x) => tracked.has(x.added ?? x.removed)).sort((x, y) => x.at - y.at)) {
+          if (l.added) set.add(l.added); else set.delete(l.removed);
+          if (!set.size) gap = true;
+        }
         const reason = gap ? `it was briefly unblocked: it waited on ${was.join(', ')}, then waited on nothing, and now waits on ${now_.join(', ')}` : `it stayed blocked: it waited on ${was.join(', ')} and now waits on ${now_.join(', ')}`;
         stillBlocked.push({ issue: i.key, reason }); continue;
       }
@@ -492,27 +497,26 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   blockedAll = blocked;
   // Ranking runs on the union of everything fetched, not on whichever traces ran first: for every verified-blocked issue, walk the cached graph to its roots.
   // The traces above only fetch what is missing. A blocked issue counts as traced when its whole chain is known.
-  const reachMemo = new Map();
-  const reach = (key, path = new Set()) => {
-    if (reachMemo.has(key)) return reachMemo.get(key);
-    const res = { roots: new Map(), incomplete: false, restricted: new Set(), cycle: false };
-    const issue = cache.get(key);
-    if (issue === undefined) res.incomplete = true; // not fetched: nothing is known below it
-    else if (issue === null) res.restricted.add(key);
-    else if (!isDone(issue)) {
-      const next = maybeBlockers(issue, cache);
-      if (!next.length) res.roots.set(key, blockerDetail(issue, now));
-      path.add(key);
-      for (const k of next) {
-        if (path.has(k)) { res.cycle = true; continue; }
-        const c = reach(k, path);
-        c.roots.forEach((v, kk) => res.roots.set(kk, v));
-        c.restricted.forEach((kk) => res.restricted.add(kk));
-        res.incomplete ||= c.incomplete; res.cycle ||= c.cycle;
+  // One walk per blocked issue with a visited set (gray = on the current path, so a gray hit is a loop): O(issues + links) each, never revisits a node.
+  const reach = (start) => {
+    const res = { roots: new Map(), incomplete: false, restricted: new Set(), cycle: false }, color = new Map();
+    const walk = (key) => {
+      color.set(key, 1);
+      const issue = cache.get(key);
+      if (issue === undefined) res.incomplete = true; // not fetched: nothing is known below it
+      else if (issue === null) res.restricted.add(key);
+      else if (!isDone(issue)) {
+        const next = maybeBlockers(issue, cache);
+        if (!next.length) res.roots.set(key, blockerDetail(issue, now));
+        for (const k of next) {
+          if (Date.now() > deadline) { res.incomplete = true; timedOut = true; break; } // out of time: partial, marked
+          const c = color.get(k);
+          if (c === 1) res.cycle = true; else if (!c) walk(k);
+        }
       }
-      path.delete(key);
-    }
-    if (!res.cycle) reachMemo.set(key, res); // a result cut by a loop depends on where the walk entered
+      color.set(key, 2);
+    };
+    walk(start);
     return res;
   };
   traced = 0;
@@ -556,8 +560,8 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
     const group = [r, ...r.together.map((k) => rootBlockers.find((p) => p.key === k))];
     const asks = group.filter((p) => p.assignee !== 'UNASSIGNED').map((p) => `${p.assignee} to clear ${p.key}`), none = group.filter((p) => p.assignee === 'UNASSIGNED').map((p) => p.key);
     r.action = [asks.length ? `Ask ${asks.join(' and ')}` : '', none.length ? `Assign an owner to ${none.join(' and ')}` : ''].filter(Boolean).join('. ');
-    const needs = new Map();
-    for (const t of new Set(group.flatMap((p) => p.blocks))) { const w = group.filter((p) => p.blocks.includes(t)).map((p) => p.key).join(' and '); needs.set(w, [...(needs.get(w) ?? []), t]); }
+    const needs = new Map(); // per ticket: every approval it needs, even one that has its own action
+    for (const t of new Set(group.flatMap((p) => p.blocks))) { const ws = rootBlockers.filter((p) => p.blocks.includes(t)).map((p) => p.key), w = ws.length > 2 ? `${ws.slice(0, -1).join(', ')} and ${ws.at(-1)}` : ws.join(' and '); needs.set(w, [...(needs.get(w) ?? []), t]); }
     r.needsLine = [...needs].map(([w, ts]) => `${ts.slice(0, 3).join(', ')}${ts.length > 3 ? ` and ${ts.length - 3} more` : ''} wait${ts.length === 1 ? 's' : ''} on ${w}`).join('; ');
   }
   // Delivery impact for the actions we show.
