@@ -1,14 +1,23 @@
 # Video script
 
-## Final video: docs/video/flow-doctor-demo-v3.mp4 (1:51, replaces v2)
-v3 corrects v2: finishing the review frees only the issue that waits on it directly, and the assistant scene shows a real `project-health` result (docs/video/assets/project-health-ft.json), not a quotation. A 1:51 animated draft for a judge who sees it once: who has the problem, the product in one line, one example chain, the "unblock today" answer, the real Flow health page, the health score, how the app is built, the AI assistant, and the same line again at the end. Terms: issue, blocked, root blocker, and MCP once. Voice is generated locally, no music. v1 (1:27, placeholder instead of the real page) is kept next to it.
+## Final video: docs/video/flow-doctor-demo-v4.mp4 (1:15, replaces v3)
+v4 answers the review of v3 (boring in the middle, all animation, the app never seen): no "what is Jira" scene, it opens on the real Flow health page, the billing-migration chain is cut to about 12 s, the real `project-health` result is shown large, and there is a quiet music bed ("Blip Stream", Kevin MacLeod, CC BY 4.0: docs/video/music/CREDITS.txt, credited on the end card) with tight captions. Terms: issue, root blocker, MCP once. Voice is generated locally (Kokoro af_heart, speed 0.95).
+
+Beats (time, scene, what is on screen):
+- 0:00 page: the real Flow health page, panned and zoomed to the line spoken. "Unblock today" card (one issue with no owner holds back two), then the score line (80, minus 20 for blocked work), then the root blockers table.
+- 0:23 chain: example only, billing migration -> new servers -> security review; the review is the root blocker, finishing it frees the servers.
+- 0:37 built: Atlassian Forge, reads only, stores nothing, same logic for the Jira page and AI assistants through MCP.
+- 0:54 assistant: the real `project-health` result (docs/video/assets/project-health-ft.json, trimmed), large.
+- 1:06 end card: one line, repo, music credit.
+
+What the footage is: the Jira page is `docs/video/assets/flow-health-ft.png`, a real screenshot of the deployed app on the test site, moved and zoomed by the build; it is not a screen recording. The test site's Jira is in Spanish ("Por hacer" = To Do). The tool result is the saved JSON of one real call, not a live client session. Both would be replaced by real recordings (page with the tab clicks and the map hover; a neutral MCP client such as the MCP Inspector running `project-health`) once `tools/login_profile.py` has a signed-in profile for flowdoctor-test.atlassian.net: the saved profile was signed out when v4 was built.
 
 Rebuild from the repo root (each tool's docstring has the details):
 ```
-/usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v3
-uv run --with playwright python tools/make_video.py v3
+/usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v4
+uv run --with playwright python tools/make_video.py v4
 ```
-The script lives in `tools/narration_v3.py`, the scenes in `tools/video_v3.html`. The Jira page is `docs/video/assets/flow-health-ft.png`, a cropped screenshot of the test site. `tools/login_profile.py` and `tools/record_jira.py` can take a fresh capture after a one-time manual login.
+The script lives in `tools/narration_v4.py`, the scenes in `tools/video_v4.html`, the music mix in `with_music()` of `tools/make_video.py`. `tools/login_profile.py` and `tools/record_jira.py` can take a fresh capture after a one-time manual login.
 
 ## Screen-recorded version (plan)
 Target 2:30, cap 3:00. English, no music. Screen recording of a terminal and Jira only. No third-party logos or product names in the footage, title or thumbnail: say "an MCP client" and use a plain terminal theme. Own demo data only.

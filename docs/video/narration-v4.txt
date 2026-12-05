@@ -1,0 +1,9 @@
+Flow Doctor puts one answer at the top of your Jira project: what to unblock today. Here, one issue with no owner is holding back two others. Below it sits a health score. This test project scores eighty, and loses twenty points to blocked work. And a table names each root blocker, the issue at the very end of a chain, with its owner.
+
+Say the billing migration is late, and Jira shows it as blocked. It waits on new servers, and the servers wait on a security review. That review is the root blocker. Finish it, and the servers can move.
+
+Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud. It only reads your issues and the links between them. It stores nothing. The same logic also serves AI assistants through M C P: a standard way for them to use tools.
+
+So an AI assistant can ask the same question. This is the real result of the project-health tool, on the same test project: the score, and one action for today.
+
+Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.
