@@ -40,7 +40,7 @@ function summaryText(project, g, top) {
   const parts = [`${plural(by('root'), 'root blocker')}`, `${by('blocked')} blocked`, `${by('clear')} with no open blocker`, `${by('hidden')} hidden or unchecked`, `${by('done')} done`];
   return [
     `Blocker web for ${project}: ${plural(g.nodes.length, 'issue')} with links. ${parts.join(', ')}.`,
-    top ? `Clearing ${top.key} frees ${plural(top.freed, 'issue')}.` : 'No root blocker frees any issue.',
+    top ? (top.freed ? `Clearing ${top.key} frees ${plural(top.freed, 'issue')}.` : `${top.key} frees nothing alone.`) : 'No root blocker frees any issue.',
     loops ? `${plural(loops, 'issue')} wait on each other in a loop.` : '',
     g.shown < g.total ? `Showing ${g.shown} of ${g.total} issues, and these counts cover the ${g.shown} shown.` : '',
   ].filter(Boolean).join(' ');
@@ -75,7 +75,7 @@ function draw(project, data, app) {
   const top = g.nodes.find((n) => n.top && n.state === 'root');
   const text = summaryText(project, g, top);
   const owner = top && (top.owner === 'UNASSIGNED' || !top.owner ? 'Nobody owns it.' : `Ask ${top.owner}.`);
-  app.appendChild(h('h1', {}, top ? `Clear ${top.key} first. It frees ${plural(top.freed, 'issue')}. ${owner}` : 'No single blocker stands out.'));
+  app.appendChild(h('h1', {}, top ? (top.freed ? `Clear ${top.key} first. It frees ${plural(top.freed, 'issue')}. ${owner}` : `Clear ${[top.key, ...(top.together ?? [])].join(' and ')} first. Neither frees anything alone, but the issues behind them need ${top.together?.length ? 'both' : 'it'}. ${owner}`) : 'No single blocker stands out.'));
   const loops = g.nodes.filter((n) => n.loop).length;
   const sub = [`${plural(g.nodes.length, 'issue')} with blocker links in ${project}.`, loops ? `${plural(loops, 'issue')} wait on each other in a loop and need a link removed.` : '', g.shown < g.total ? `Showing ${g.shown} of ${g.total}.` : '', data.partial ? 'The read was partial, so issues may be missing.' : ''];
   app.appendChild(h('p', { class: 'sum' }, sub.filter(Boolean).join(' ')));
@@ -123,7 +123,7 @@ function draw(project, data, app) {
     if (n.top) s('circle', { r: r + 9, class: 'ring' }, grp);
     if (g.nodes.length <= 40 || n.state === 'root' || n.loop || n.top) { // big maps label only the issues that matter
       const t = s('text', { y: r + (n.top ? 22 : 14), class: `lbl${n.top ? ' top' : ''}` }, grp);
-      t.textContent = n.top ? `${n.key}  frees ${n.freed}` : n.key;
+      t.textContent = n.top && n.freed ? `${n.key}  frees ${n.freed}` : n.key;
     }
     nodeEls.set(n.key, grp);
     const show = (ev) => {

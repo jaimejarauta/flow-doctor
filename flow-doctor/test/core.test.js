@@ -200,8 +200,10 @@ const health = (issues, opts) => { const db = Object.fromEntries(issues.map((i) 
 
 test('frees: an issue with two open blockers is not freed by either one; its chain parent is', async () => {
   const h = await health([mk('AB-1', 'one', { blockedBy: ['AB-2', 'AB-3'], changed: '2026-11-29T00:00:00Z' }), root('AB-2'), root('AB-3')]);
-  assert.equal(h.today.length, 2);
-  for (const t of h.today) { assert.deepEqual(t.unblocks, []); assert.deepEqual(t.downstream, ['AB-1']); assert.match(t.why, /frees nothing/); }
+  assert.equal(h.today.length, 1); // both are needed: one joint action, not two "frees 0" headlines
+  const t0 = h.today[0];
+  assert.deepEqual([t0.unblocks, t0.downstream, t0.alsoNeeded], [[], ['AB-1'], ['AB-3']]);
+  assert.match(t0.why, /frees nothing/); assert.match(t0.line, /AB-2 and AB-3/);
   const c = await health([mk('C-1', 'top', { blockedBy: ['C-2'], changed: '2026-11-29T00:00:00Z' }), mk('C-2', 'mid', { blockedBy: ['C-3'], changed: '2026-11-29T00:00:00Z' }), root('C-3')]);
   assert.deepEqual([c.today[0].unblocks, c.today[0].downstream.sort()], [['C-2'], ['C-1', 'C-2']]); // clearing C-3 frees C-2 only; C-1 waits on C-2
 });
@@ -448,8 +450,8 @@ test('health: impact, cost of delay and the spoken line for the top action', asy
   assert.deepEqual(calls, [[2, 10]]);
   assert.equal(t.issueDaysWaiting, 11); // XX-1 since its link was added; XX-2 has no link event, so its wait is unknown, not time since creation
   assert.equal(t.deliveryImpactDays, 14);
-  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer (estimate). It has held up work for at least 11 issue-days (the wait is unknown for 1 of 2 issues).');
-  assert.match(t.deliveryImpactCaveat, /^Estimate:/);
+  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer in this scenario. It has held up work for at least 11 issue-days (the wait is unknown for 1 of 2 issues).');
+  assert.match(t.deliveryImpactCaveat, /^This is a scenario/);
   const none = await healthReport(Object.values(db), async (k) => db[k], { now });
   assert.equal(none.today[0].deliveryImpactDays, null);
   assert.match(none.today[0].deliveryImpactCaveat, /No date estimate/);
@@ -465,7 +467,7 @@ test('health: equal roots are ranked by issue-days waiting before idle time', as
   const h = await healthReport(Object.values(db), async (k) => db[k], { now });
   assert.deepEqual(h.rootBlockers.map((r) => [r.key, r.issueDaysWaiting]), [['RR-2', 26], ['RR-1', 2]]);
 });
-test('issue-days: counted from the latest unbroken link, indirect waits from their own chain link, unknown otherwise', async () => {
+test('issue-days: counted from the latest unbroken link, indirect waits from the newest link on their chain, unknown otherwise', async () => {
   const day = (n) => new Date(now - n * 86400000).toISOString();
   const withLog = (key, blockers, ...hist) => ({ ...mk(key, key, { blockedBy: blockers }), changelog: { histories: hist } });
   const db = {
@@ -476,7 +478,7 @@ test('issue-days: counted from the latest unbroken link, indirect waits from the
   };
   const h = await healthReport(Object.values(db), async (k) => db[k], { now });
   const r = h.rootBlockers.find((x) => x.key === 'RT-1');
-  assert.deepEqual([r.issueDaysWaiting, r.issueDaysKnown, r.blocks.length], [5 + 12, 2, 3]);
+  assert.deepEqual([r.issueDaysWaiting, r.issueDaysKnown, r.blocks.length], [5 + 5, 2, 3]);
 });
 test('union ranking: the first action is found whichever traces ran first (shared older approvals, separate newer approval)', async () => {
   const db = { 'AP-1': mk('AP-1', 'approval one'), 'AP-2': mk('AP-2', 'approval two'), 'AP-3': mk('AP-3', 'approval three') };
