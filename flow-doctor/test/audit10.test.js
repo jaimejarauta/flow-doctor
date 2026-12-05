@@ -55,3 +55,37 @@ test('audit10 #4: removing the old blocker before adding the new one was briefly
   assert.equal(c.stillBlocked.length, 1);
   assert.match(c.stillBlocked[0].reason, /briefly unblocked/);
 });
+
+test('audit11 #1: reach walk stays fast with six release stages, many links and one backward link', async () => {
+  const db = { 'RT-0': mk('RT-0', { assignee: 'Ana' }) };
+  const stages = Array.from({ length: 6 }, (_, s) => Array.from({ length: 6 }, (_, i) => `S${s}-${i}`)); // 36 issues, fully linked stage to stage
+  let prev = ['RT-0'];
+  for (const st of stages) { st.forEach((k) => { db[k] = mk(k, { blockedBy: prev }); }); prev = st; }
+  db['S0-0'] = mk('S0-0', { blockedBy: ['RT-0', 'S5-0'] }); // one backward link closes a loop
+  const open = Object.values(db).filter((i) => i.key !== 'RT-0');
+  const t0 = Date.now();
+  const h = await healthReport(open, lookup(db), { now, nodeBudget: 500, traceLimit: 50 });
+  assert.ok(Date.now() - t0 < 200, `took ${Date.now() - t0} ms`);
+  assert.equal(h.cycle, true);
+});
+
+test('audit11 #2: a joint action lists every prerequisite of each ticket, even one with its own action', async () => {
+  const db = {};
+  ['AP-1', 'AP-2', 'AP-3'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy'][i] }); });
+  db['T-1'] = mk('T-1', { blockedBy: ['AP-1'] });
+  db['T-2'] = mk('T-2', { blockedBy: ['AP-1', 'AP-2', 'AP-3'] });
+  const h = await healthReport([db['T-1'], db['T-2']], lookup(db), { now });
+  const joint = h.rootBlockers.find((r) => r.needsLine);
+  assert.match(joint.needsLine, /T-2 waits on AP-1, AP-2 and AP-3/);
+});
+
+test('audit11 #3: a second old blocker removed later means the ticket never was unblocked', () => {
+  const histories = [
+    { created: hours(10), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },
+    { created: hours(7), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] },
+    { created: hours(5), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-2' }] },
+  ];
+  const c = recentChanges([mk('T-1', { blockedBy: ['NEW-1'], histories }), mk('NEW-1'), mk('OLD-1'), mk('OLD-2')], [], now);
+  assert.equal(c.stillBlocked.length, 1);
+  assert.match(c.stillBlocked[0].reason, /stayed blocked/);
+});
