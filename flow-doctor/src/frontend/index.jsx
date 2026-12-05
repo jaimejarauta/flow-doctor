@@ -96,7 +96,7 @@ const UnblockToday = ({ h }) => {
             <Text>{first.summary}</Text>
             <Owner name={first.assignee} />
           </Inline>
-          <Text><Strong>{owns(first)}</Strong></Text>
+          <Text><Strong>{first.ownerLine ?? owns(first)}</Strong></Text>
           <Text>{first.why}</Text>
           {first.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(first.deliveryImpactDays, 'day')} sooner in this scenario. {first.deliveryImpactCaveat}</Text>}
         </Stack>
