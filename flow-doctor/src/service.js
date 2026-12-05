@@ -29,8 +29,8 @@ export const searchRoute = (jql, fields, { expand, pageToken } = {}) => {
   if (pageToken) q.set('nextPageToken', pageToken);
   return route`/rest/api/3/search/jql?${q}`;
 };
-// One deadline per invocation, set at its start: the Jira UI cuts a resolver call off at 25 s, so we stop at 20 s and return what we have, flagged partial.
-const BUDGET_MS = 20000;
+// One deadline per invocation, set at its start: the Jira UI cuts a resolver call off at 25 s, so we stop searching at 18 s, which leaves room for local work to finish under 20 s, and return what we have, flagged partial.
+const BUDGET_MS = 18000;
 const search = (jql, fields = FIELDS, expand, deadline) => paginate((pageToken) => jira(searchRoute(jql, fields, { expand, pageToken })), MAX_PAGES, deadline);
 // changelog lets a root blocker report how long it has been idle
 const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}&expand=changelog`);
@@ -68,14 +68,16 @@ export async function similar({ issueKey: k }) {
 
 /** Projects the user can see, for the map page's picker. */
 export async function projects() {
-  const out = [];
+  const out = [], deadline = Date.now() + BUDGET_MS;
+  let partial = false;
   for (let at = 0; at < 1000;) { // pages of 100, so a site with many projects is not cut at the first page
-    const r = await jira(route`/rest/api/3/project/search?maxResults=100&startAt=${at}&orderBy=name`);
+    const r = await raceDeadline(() => jira(route`/rest/api/3/project/search?maxResults=100&startAt=${at}&orderBy=name`), deadline);
+    if (r === TIMEOUT) { partial = true; break; } // out of time: show the projects we have, flagged
     out.push(...(r.values ?? []));
     if (r.isLast || !r.values?.length) break;
     at += r.values.length;
   }
-  return { projects: out.map((p) => ({ key: p.key, name: p.name })) };
+  return { partial, projects: out.map((p) => ({ key: p.key, name: p.name })) };
 }
 
 /** The delivery estimate needs both searches complete (the open backlog sets what is left to do); otherwise the actions carry no date and say why. */

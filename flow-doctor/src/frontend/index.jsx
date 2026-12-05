@@ -107,7 +107,7 @@ const UnblockToday = ({ h }) => {
           {rest.map((t) => (
             <Inline key={t.issue} space="space.100" shouldWrap>
               <Link href={browse(t.issue)}>{t.issue}</Link>
-              <Text>{t.action}. {t.why}</Text>
+              <Text>{t.alsoNeeded?.length ? `Clear ${[t.issue, ...t.alsoNeeded].join(' and ')} together. ` : ''}{t.action}. {t.why}</Text>
             </Inline>
           ))}
         </Stack>

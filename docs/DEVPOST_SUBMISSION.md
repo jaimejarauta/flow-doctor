@@ -87,7 +87,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 - The delivery impact is missing for a project with no finished issues.
 - Missing links are found only by key mentions in fetched open issues.
 - A new project has no history. Stuck counts and forecasts stay thin until issues age and resolve.
-- Each call stops after 20 seconds and returns what it has, marked partial.
+- Each call stops searching after 18 seconds and returns what it has, marked partial, so the whole answer arrives within 20 seconds.
 
 ## Testing instructions for judges
 1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.

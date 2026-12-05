@@ -79,7 +79,7 @@ function draw(project, data, app) {
   const loops = g.nodes.filter((n) => n.loop).length;
   const sub = [`${plural(g.nodes.length, 'issue')} with blocker links in ${project}.`, loops ? `${plural(loops, 'issue')} wait on each other in a loop and need a link removed.` : '', g.shown < g.total ? `Showing ${g.shown} of ${g.total}.` : '', data.partial ? 'The read was partial, so issues may be missing.' : '', data.rankingSubset || data.traceTruncated ? 'Some chains were not followed to the end, so the first blocker named here may change.' : ''];
   app.appendChild(h('p', { class: 'sum' }, sub.filter(Boolean).join(' ')));
-  if (!g.nodes.length) { app.replaceChildren(h('h1', {}, 'No blocker links yet'), h('p', { class: 'sum' }, 'Nothing in this project is linked as "is blocked by", so there is nothing to map.')); return; }
+  if (!g.nodes.length) { app.replaceChildren(h('h1', {}, 'No blocker links yet'), h('p', { class: 'sum' }, data.partial ? 'No blocker links were found in the part of the project we could read. The read was partial, so some may be missing.' : 'Nothing in this project is linked as "is blocked by", so there is nothing to map.')); return; }
 
   const legend = h('ul', { class: 'legend' });
   for (const [k, label] of Object.entries(KEY)) { const li = h('li', {}, label); li.prepend(swatch(k)); legend.appendChild(li); }
