@@ -138,19 +138,25 @@ export function recentChanges(open, done, now = Date.now(), hours = 24) {
     // Per blocker, only the net change counts: a link added and removed inside the window is neither blocked nor unblocked.
     const byBlocker = new Map();
     for (const l of linkItems(i).filter((x) => x.at >= since).sort((a, b) => a.at - b.at)) { const k = l.added ?? l.removed; byBlocker.set(k, [...(byBlocker.get(k) ?? []), l]); }
-    const added = [];
+    // Net change per blocker, then the blocker set before the window (untouched blockers plus those removed) against the set now.
+    const added = [], removed = [];
     for (const [k, ev] of byBlocker) {
-      const wasBlocked = Boolean(ev[0].removed), isBlocked = links(i).some((l) => l.inwardIssue.key === k);
-      if (!wasBlocked && isBlocked && !(cache.get(k) && isDone(cache.get(k)))) added.push(k);
-      if (wasBlocked && !isBlocked) {
-        const left = maybeBlockers(i, cache); // "unblocked" only when no blocker, open or unchecked, remains
-        if (left.length) stillBlocked.push({ issue: i.key, reason: `its link to ${k} was removed, but it still waits on ${left.join(', ')}` });
-        else becameUnblocked.push({ issue: i.key, reason: `its link to ${k} was removed` });
-      }
+      const wasBlocked = Boolean(ev[0].removed), isBlocked = links(i).some((l) => l.inwardIssue.key === k), open_ = !(cache.get(k) && isDone(cache.get(k)));
+      if (!wasBlocked && isBlocked && open_) added.push(k);
+      if (wasBlocked && !isBlocked) removed.push(k);
+    }
+    const now_ = maybeBlockers(i, cache); // "unblocked" only when no blocker, open or unchecked, remains
+    if (added.length && removed.length) {
+      const was = [...now_.filter((k) => !byBlocker.has(k)), ...removed.filter((k) => !(cache.get(k) && isDone(cache.get(k))))];
+      if (was.length) { stillBlocked.push({ issue: i.key, reason: `it stayed blocked: it waited on ${was.join(', ')} and now waits on ${now_.join(', ')}` }); continue; }
+    }
+    for (const k of removed) {
+      if (now_.length) stillBlocked.push({ issue: i.key, reason: `its link to ${k} was removed, but it still waits on ${now_.join(', ')}` });
+      else becameUnblocked.push({ issue: i.key, reason: `its link to ${k} was removed` });
     }
     if (!added.length) continue;
     // "Became blocked" means no open blocker before. A blocker that was not touched in the window was already there; a link edit on a blocked issue is only a change.
-    const before = maybeBlockers(i, cache).filter((k) => !byBlocker.has(k));
+    const before = now_.filter((k) => !byBlocker.has(k));
     if (before.length) stillBlocked.push({ issue: i.key, reason: `it was already blocked by ${before.join(', ')} and now also waits on ${added.join(', ')}` });
     else becameBlocked.push({ issue: i.key, by: added.join(', ') });
   }
@@ -216,7 +222,7 @@ export function buildGraph({ open, cache, rootBlockers, now = Date.now(), cap = 
       owner: hasIssue ? ownerOf(issue) : null,
       idleDays: hasIssue ? daysInStatus(issue, now) : null,
       freed: r ? r.frees.length : 0,
-      ...(r?.together?.length ? { together: r.together } : {}),
+      ...(r?.together?.length ? { together: r.together, action: r.action, needsLine: r.needsLine } : {}),
       ...(r ? { frees: r.frees } : {}),
     };
   };
@@ -313,8 +319,11 @@ export async function traceBlockers(rootKey, getIssue, { maxDepth = 5, now = Dat
       m.restricted.forEach((k) => restricted.add(k));
       return { key, seeAbove: true, done: m.done, cut: false };
     }
-    if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
-    budget.nodes--;
+    // Only a new fetch spends budget: an issue already in the cache (search results, earlier traces) costs nothing.
+    if (!cache.has(key)) {
+      if (budget.nodes <= 0 || Date.now() > budget.deadline) { truncated = true; return { key, truncated: true }; }
+      budget.nodes--;
+    }
     const issue = await fetch(key);
     if (issue === TIMEOUT) { truncated = true; return { key, truncated: true }; }
     if (!issue) { restricted.add(key); below.set(key, new Map()); belowRestricted.set(key, new Set([key])); return { key, restricted: true }; }
@@ -377,7 +386,6 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
   const lead = rootBlockers.filter((r) => { if (skip.has(r.key)) return false; (r.together ?? []).forEach((k) => skip.add(k)); return true; });
   const fromRoots = lead.slice(0, limit).map((r) => {
     const group = [r.key, ...(r.together ?? [])];
-    const shared = r.blocks.filter((k) => rootBlockers.filter((p) => group.includes(p.key)).every((p) => p.blocks.includes(k)));
     const later = r.blocks.filter((k) => !r.frees.includes(k));
     const hidden = later.filter((k) => r.hidden.includes(k)); // these also wait on blockers we cannot see or verify: never called "open"
     const hiddenNote = hidden.length ? ` (${hidden.join(', ')} also wait${hidden.length === 1 ? 's' : ''} on hidden or unverifiable issues)` : '';
@@ -392,9 +400,9 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
       issue: r.key,
       summary: r.summary,
       assignee: r.assignee,
-      action: r.assignee === 'UNASSIGNED' ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`,
+      action: r.action ?? (r.assignee === 'UNASSIGNED' ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`),
       alsoNeeded: r.together ?? [],
-      line: `Fix ${group.join(' and ')} today.${r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : group.length > 1 ? ` Neither frees anything alone: ${shared.join(', ')} wait${shared.length === 1 ? 's' : ''} on ${group.length === 2 ? 'both' : 'all of them'}.` : ''} ${r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
+      line: `Fix ${group.join(' and ')} today.${r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : group.length > 1 ? ` Neither frees anything alone: ${r.needsLine}.` : ''} ${group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
       why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.${waited}`,
       issueDaysWaiting: r.issueDaysWaiting,
       deliveryImpactDays: r.deliveryImpactDays,
@@ -522,6 +530,15 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const rootBlockers = Object.values(rootMap).sort((a, b) => b.frees.length - a.frees.length || b.blocks.length - a.blocks.length || b.issueDaysWaiting - a.issueDaysWaiting || confirmed(b) - confirmed(a));
   // A root that frees nothing alone, and shares waiting issues with other such roots, is needed together with them: never headlined as "frees 0".
   for (const r of rootBlockers) r.together = r.frees.length ? [] : rootBlockers.filter((p) => p !== r && !p.frees.length && p.blocks.some((k) => r.blocks.includes(k))).map((p) => p.key);
+  // A joint action names every owner and, per ticket, exactly which of the blockers it waits on.
+  for (const r of rootBlockers.filter((x) => x.together.length)) {
+    const group = [r, ...r.together.map((k) => rootBlockers.find((p) => p.key === k))];
+    const asks = group.filter((p) => p.assignee !== 'UNASSIGNED').map((p) => `${p.assignee} to clear ${p.key}`), none = group.filter((p) => p.assignee === 'UNASSIGNED').map((p) => p.key);
+    r.action = [asks.length ? `Ask ${asks.join(' and ')}` : '', none.length ? `Assign an owner to ${none.join(' and ')}` : ''].filter(Boolean).join('. ');
+    const needs = new Map();
+    for (const t of new Set(group.flatMap((p) => p.blocks))) { const w = group.filter((p) => p.blocks.includes(t)).map((p) => p.key).join(' and '); needs.set(w, [...(needs.get(w) ?? []), t]); }
+    r.needsLine = [...needs].map(([w, ts]) => `${ts.slice(0, 3).join(', ')}${ts.length > 3 ? ` and ${ts.length - 3} more` : ''} wait${ts.length === 1 ? 's' : ''} on ${w}`).join('; ');
+  }
   // Delivery impact for the actions we show.
   const CAVEAT = 'This is a scenario, not a forecast. It assumes all other open work is ready to start, that the blocker would stay stuck about as long again as it already has, and that the team keeps its recent weekly pace. It counts whole weeks.';
   for (const root of rootBlockers.slice(0, 3)) {
