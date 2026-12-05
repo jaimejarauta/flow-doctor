@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recentChanges, healthReport } from '../src/core.js';
+import { thenText } from '../src/frontend/then.js';
+import { pickerMessage } from '../static/map/src/picker.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const ago = (d) => new Date(now - d * 86400000).toISOString();
@@ -88,4 +90,37 @@ test('audit11 #3: a second old blocker removed later means the ticket never was 
   const c = recentChanges([mk('T-1', { blockedBy: ['NEW-1'], histories }), mk('NEW-1'), mk('OLD-1'), mk('OLD-2')], [], now);
   assert.equal(c.stillBlocked.length, 1);
   assert.match(c.stillBlocked[0].reason, /stayed blocked/);
+});
+
+test('audit12: a temporary blocker spanning the whole handoff means it stayed blocked', () => {
+  const histories = [
+    { created: hours(12), items: [{ field: 'Link', toString: 'This issue is blocked by TMP-1' }] },
+    { created: hours(10), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },
+    { created: hours(5), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] },
+    { created: hours(3), items: [{ field: 'Link', fromString: 'This issue is blocked by TMP-1' }] },
+  ];
+  const c = recentChanges([mk('T-1', { blockedBy: ['NEW-1'], histories }), mk('NEW-1'), mk('OLD-1'), mk('TMP-1')], [], now);
+  assert.equal(c.stillBlocked.length, 1);
+  assert.match(c.stillBlocked[0].reason, /stayed blocked/);
+});
+
+test('audit12: the Health Then row names every approval each ticket needs, as the stand-up does', async () => {
+  const db = {};
+  ['AP-1', 'AP-2', 'AP-3'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy'][i] }); });
+  db['T-1'] = mk('T-1', { blockedBy: ['AP-2', 'AP-3'] });
+  db['T-2'] = mk('T-2', { blockedBy: ['AP-1', 'AP-2', 'AP-3'] });
+  db['T-0'] = mk('T-0', { blockedBy: ['AP-1'] });
+  const h = await healthReport(['T-0', 'T-1', 'T-2'].map((k) => db[k]), lookup(db), { now });
+  const [, then] = h.today; // AP-1 has its own action; the joint action is the Then row
+  const text = thenText(then);
+  for (const k of ['AP-1', 'AP-2', 'AP-3']) assert.match(text, new RegExp(`T-2 waits on[^;]*${k}`));
+  assert.match(text, /^Clear AP-2 and AP-3 together/);
+});
+
+test('audit12: the map picker says Jira was slow instead of "No projects found" on a partial read', () => {
+  const slow = 'Jira was slow; the project list may be incomplete';
+  assert.equal(pickerMessage({ partial: true, projects: [] }), slow);
+  assert.equal(pickerMessage({ partial: true, projects: [{ key: 'A' }] }), slow);
+  assert.equal(pickerMessage({ partial: false, projects: [] }), 'No projects found for your account.');
+  assert.equal(pickerMessage({ partial: false, projects: [{ key: 'A' }] }), null);
 });

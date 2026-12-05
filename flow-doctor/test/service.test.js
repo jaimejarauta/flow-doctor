@@ -18,5 +18,5 @@ test('the search budget leaves room under 20 s, the picker is bounded, and the T
   const svc = readFileSync(new URL('../src/service.js', import.meta.url), 'utf8');
   assert.match(svc, /BUDGET_MS = 18000/);
   assert.match(svc, /project\/search[^\n]*deadline/);
-  assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /t\.alsoNeeded\?\.length/);
+  assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /thenText\(t\)/);
 });

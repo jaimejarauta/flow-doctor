@@ -1,6 +1,7 @@
 // Blocker map: Custom UI page. No CDN, no network except the Forge bridge. Text is set with textContent only.
 import { invoke, view, router } from '@forge/bridge';
 import { layout, radius } from './layout.js';
+import { pickerMessage } from './picker.js';
 
 const W = 900, H = 560, SVG = 'http://www.w3.org/2000/svg';
 const STATE = { root: 'Root blocker', blocked: 'Blocked', clear: 'No open blocker', hidden: 'Hidden or unchecked', done: 'Done' };
@@ -170,14 +171,16 @@ async function show(project, body) {
   const app = document.getElementById('app');
   try {
     try { view.theme.enable()?.catch?.(() => {}); } catch { /* tokens are optional: the page has its own colours */ }
-    const { projects } = await invoke('projects');
-    if (!projects.length) { app.textContent = 'No projects found for your account.'; return; }
+    const res = await invoke('projects');
+    const { projects } = res, note = pickerMessage(res);
+    if (!projects.length) { app.textContent = note; return; }
     const pick = h('select', { 'aria-label': 'Project' });
     for (const p of projects) pick.appendChild(h('option', { value: p.key }, `${p.name} (${p.key})`));
     const body = h('div');
     pick.addEventListener('change', () => show(pick.value, body));
     app.replaceChildren(h('label', { class: 'pick' }, 'Project '), body);
     app.firstChild.appendChild(pick);
+    if (note) app.appendChild(h('p', { class: 'sum' }, note));
     show(pick.value, body);
   } catch (e) {
     app.textContent = `The map could not be loaded: ${e?.message ?? e}`;

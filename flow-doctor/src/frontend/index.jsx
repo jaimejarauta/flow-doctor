@@ -4,6 +4,7 @@ import ForgeReconciler, {
   Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Text, xcss, useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { thenText } from './then.js';
 
 const THRESHOLDS = [0, 3, 7, 14];
 const scoreAppearance = (s) => (s >= 75 ? 'success' : s >= 50 ? 'inprogress' : 'removed');
@@ -107,7 +108,7 @@ const UnblockToday = ({ h }) => {
           {rest.map((t) => (
             <Inline key={t.issue} space="space.100" shouldWrap>
               <Link href={browse(t.issue)}>{t.issue}</Link>
-              <Text>{t.alsoNeeded?.length ? `Clear ${[t.issue, ...t.alsoNeeded].join(' and ')} together. ` : ''}{t.action}. {t.why}</Text>
+              <Text>{thenText(t)}</Text>
             </Inline>
           ))}
         </Stack>
