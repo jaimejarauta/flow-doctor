@@ -1,6 +1,6 @@
 """Narration for the v4 demo video: scene -> beats of (spoken text, on-screen caption). v4 answers the v3 review: no "what is Jira"
 scene, the real Flow health page first, the billing-migration chain cut to about ten seconds, the real tool result large,
-music bed under the voice. tools/make_video.py re-checks every number."""
+no music (the rules ask for none that is copyrighted). tools/make_video.py re-checks every number."""
 VOICE, SPEED, TRIM = "af_heart", 0.95, True
 PAUSES = (0.6, 0.65, 0.7)  # seconds of silence before a scene's first sentence, between sentences, after its last one
 EXTRA = {"end": 3.0}       # the end card holds; no other scene adds dead air
@@ -24,7 +24,7 @@ NARR = {
     ),
     "built": [
         *same("Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud.",
-              "It only reads your issues and the links between them. It stores nothing."),
+              "It reads your Jira data, never changes it, and stores nothing."),
         ("The same logic also serves AI assistants through M C P: a standard way for them to use tools.",
          "The same logic also serves AI assistants through MCP: a standard way for them to use tools."),
     ],
@@ -33,6 +33,6 @@ NARR = {
         "This is the real result of the project-health tool, on the same test project: the score, and one action for today.",
     ),
     "end": same(
-        "Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.",
+        "Flow Doctor shows what to clear first today, in Jira or through your AI assistant.",
     ),
 }

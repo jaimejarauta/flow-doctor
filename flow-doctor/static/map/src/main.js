@@ -33,6 +33,7 @@ const s = (tag, attrs = {}, parent) => {
   if (parent) parent.appendChild(e);
   return e;
 };
+const age = (n) => (n.idleDays == null ? 'unknown' : `${n.idleEstimated ? 'at most ' : ''}${n.idleDays}`); // a cut status history only bounds the age
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function summaryText(project, g, top) {
@@ -57,7 +58,7 @@ function table(g) {
     const key = h('td');
     key.appendChild(link(n));
     r.appendChild(key);
-    for (const v of [STATE[n.state] + (n.loop ? ' (loop)' : ''), n.owner ?? '', n.idleDays ?? 'unknown', n.freed || '', g.edges.filter((e) => e.from === n.key).map((e) => e.to).join(', ')]) r.appendChild(h('td', {}, v));
+    for (const v of [STATE[n.state] + (n.loop ? ' (loop)' : ''), n.owner ?? '', age(n), n.freed || '', g.edges.filter((e) => e.from === n.key && !e.done).map((e) => e.to).join(', ')]) r.appendChild(h('td', {}, v));
     t.appendChild(r);
   }
   return t;
@@ -86,7 +87,7 @@ function draw(project, data, app) {
   for (const [k, label] of Object.entries(KEY)) { const li = h('li', {}, label); li.prepend(swatch(k)); legend.appendChild(li); }
   const lp = h('li', {}, 'In a loop (red)'); lp.prepend(swatch('blocked', true)); legend.appendChild(lp);
   app.appendChild(legend);
-  app.appendChild(h('p', { class: 'hint' }, 'An arrow points to the issue that must finish first. Bigger means it frees more. Hover to see what is freed. Click to open.'));
+  app.appendChild(h('p', { class: 'hint' }, 'An arrow points to the issue that must finish first; a dotted line is a blocker that is already Done. Bigger means it frees more. Hover to see what is freed. Click to open.'));
 
   const wrap = h('div', { class: 'wrap' });
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': text, class: 'map' });
@@ -102,7 +103,7 @@ function draw(project, data, app) {
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
     const x1 = a.x + (dx / d) * size.get(e.from), y1 = a.y + (dy / d) * size.get(e.from);
     const x2 = b.x - (dx / d) * (size.get(e.to) + (top?.key === e.to ? 11 : 3)), y2 = b.y - (dy / d) * (size.get(e.to) + (top?.key === e.to ? 11 : 3));
-    return { e, el: s('line', { x1, y1, x2, y2, class: `edge${e.loop ? ' loop' : ''}${top && e.to === top.key && top.frees?.includes(e.from) ? ' top' : ''}`, 'marker-end': `url(#${e.loop ? 'arrow-loop' : 'arrow'})` }, svg) };
+    return { e, el: s('line', { x1, y1, x2, y2, class: `edge${e.done ? ' done' : e.loop ? ' loop' : ''}${top && e.to === top.key && top.frees?.includes(e.from) ? ' top' : ''}`, ...(e.done ? {} : { 'marker-end': `url(#${e.loop ? 'arrow-loop' : 'arrow'})` }) }, svg) };
   });
   const tip = h('div', { class: 'tip', hidden: '' });
   const nodeEls = new Map();
@@ -110,12 +111,12 @@ function draw(project, data, app) {
     const lit = new Set([n.key, ...(n.frees ?? [])]);
     svg.classList.add('focus');
     lit.forEach((k) => nodeEls.get(k)?.classList.add('lit'));
-    for (const { e, el } of edgeEls) if (lit.has(e.from) && lit.has(e.to)) { el.classList.add('lit'); el.setAttribute('marker-end', 'url(#arrow-lit)'); }
+    for (const { e, el } of edgeEls) if (lit.has(e.from) && lit.has(e.to)) { el.classList.add('lit'); if (!e.done) el.setAttribute('marker-end', 'url(#arrow-lit)'); }
   };
   const blur = () => {
     svg.classList.remove('focus');
     nodeEls.forEach((g2) => g2.classList.remove('lit'));
-    for (const { e, el } of edgeEls) { el.classList.remove('lit'); el.setAttribute('marker-end', `url(#${e.loop ? 'arrow-loop' : 'arrow'})`); }
+    for (const { e, el } of edgeEls) { el.classList.remove('lit'); if (!e.done) el.setAttribute('marker-end', `url(#${e.loop ? 'arrow-loop' : 'arrow'})`); }
   };
   for (const n of g.nodes) {
     const p = pos.get(n.key), r = size.get(n.key);
@@ -129,7 +130,7 @@ function draw(project, data, app) {
     nodeEls.set(n.key, grp);
     const show = (ev) => {
       tip.replaceChildren(h('strong', {}, n.key), document.createTextNode(n.summary ? ` ${n.summary}` : n.why === 'no-access' ? ' (not visible to you)' : ' (not loaded)'));
-      tip.appendChild(h('div', {}, `${STATE[n.state]}${n.loop ? ', in a loop' : ''}${n.owner ? ` | Owner: ${n.owner === 'UNASSIGNED' ? 'nobody' : n.owner}` : ''} | In status: ${n.idleDays == null ? 'unknown' : `${n.idleDays} days`}${n.freed ? ` | Frees ${plural(n.freed, 'issue')}` : ''}`));
+      tip.appendChild(h('div', {}, `${STATE[n.state]}${n.loop ? ', in a loop' : ''}${n.owner ? ` | Owner: ${n.owner === 'UNASSIGNED' ? 'nobody' : n.owner}` : ''} | In status: ${n.idleDays == null ? 'unknown' : `${age(n)} days`}${n.freed ? ` | Frees ${plural(n.freed, 'issue')}` : ''}`));
       tip.hidden = false;
       const box = wrap.getBoundingClientRect();
       tip.style.left = `${Math.max(0, Math.min(box.width - 260, Math.max(4, (ev.clientX ?? box.left + (p.x / W) * box.width) - box.left + 12)))}px`;

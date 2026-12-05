@@ -25,12 +25,12 @@ test('audit9 #1: a joint action names every owner and which blockers each ticket
   const a = h.today[0].action;
   assert.match(a, /Ana to clear AP-1/);
   assert.match(a, /Bea to clear AP-2/);
-  assert.match(a, /Cy to clear AP-3/);
-  assert.match(h.today[0].line, /T-1 waits on AP-1 and AP-2; T-2 waits on AP-1 and AP-3/);
+  assert.doesNotMatch(a, /Cy/); // the pair AP-1 + AP-2 already frees T-1: Cy's approval is not asked first
+  assert.match(h.today[0].line, /T-1 waits on AP-1 and AP-2/);
   assert.doesNotMatch(h.today[0].line, /both/);
   const top = h.graph.nodes.find((n) => n.top);
   assert.equal(top.action, a);
-  assert.match(top.needsLine, /T-2 waits on AP-1 and AP-3/);
+  assert.match(top.needsLine, /T-1 waits on AP-1 and AP-2/);
 });
 
 test('audit9 #2: tickets behind a cached blocker do not spend the trace budget (65 + 40)', async () => {

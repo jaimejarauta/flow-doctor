@@ -1,8 +1,8 @@
 # Flow Doctor
 
-Assign an owner to the security review (D-6) today. It frees 2 issues. By our estimate, clearing it brings the delivery date about a week closer.
+Assign an owner to the security review today. It frees 2 issues.
 
-That is the answer Flow Doctor gives a Jira team: who to ask, and what moves next. It is a Forge app built for AI assistants. It runs as seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or any MCP client. It also has a **Flow health** project page for people who do not use an agent. It runs as the signed-in user inside Atlassian, with no API tokens. The app sends nothing outside Atlassian. An MCP client you connect receives the results it asks for.
+That is the answer Flow Doctor gives a Jira team: who to ask, and what moves next. The example is the three-ticket project in the two-minute check below, and `npm test` checks it. It is a Forge app built for AI assistants. It runs as seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or compatible MCP clients. It also has a **Flow health** project page for people who do not use an agent. It runs as the signed-in user inside Atlassian, with no API tokens. The app sends nothing outside Atlassian. An MCP client you connect receives the results it asks for.
 
 The page looks like Jira. It uses UI Kit components and Atlassian design tokens, with status in lozenges and data in plain tables.
 
@@ -11,16 +11,14 @@ The page looks like Jira. It uses UI Kit components and Atlassian design tokens,
 Ask `project-health` and the first thing back is up to three actions. Each has an owner, a reason and the issues it frees:
 
 ```
-1. Fix D-6 today. It frees 2 issues. Nobody owns it. Clearing it brings the delivery date
-   about 1 week closer in this scenario. It has held up work for about 41 issue-days.
-2. Fix D-13 today. It frees 1 issue. Ana owns it. It has held up work for about 19 issue-days.
+Fix FR-2 today. It frees 2 issues. Nobody owns it.
 ```
 
-This output is illustrative: made-up owners and ages. The JSON carries the same facts as fields: `unblocks`, `downstream`, `issueDaysWaiting`, `deliveryImpactDays` and `deliveryImpactCaveat`.
+That is the real output for the three-ticket fixture in `flow-doctor/fixtures/first-run.json`. On a project with history the same line can also carry a delivery scenario and the age of the links, as described next. The JSON carries the facts as fields: `unblocks`, `downstream`, `issueDaysWaiting`, `deliveryImpactDays` and `deliveryImpactCaveat`. When several blockers are needed together, it also carries `jointFrees` and `needsLine`.
 
 Two numbers come with a plain rule.
 
-- **Issue-days waiting.** An issue "frees" when the blocker is its only open blocker. For each issue behind a blocker we count the days since its link to the blocker chain was added. The changelog gives that date. With no link event, the wait is unknown and the line says so. This number breaks ties between blockers.
+- **Issue-days of link age.** An issue "frees" when the blocker is its only open blocker. For each issue behind a blocker we count the days since its link to the blocker chain was added, as the changelog shows. This is the age of the links, not proof of time spent blocked: the blocker may have been Done for part of it. With no link event, the age is unknown and the line says so. This number breaks ties between blockers.
 - **Delivery impact.** It is a scenario in whole weeks, and it assumes all other open work is ready to start. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is how much sooner the 85% date comes. It is often 0, because a team with other work loses nothing while it waits. There is no estimate (`null`, with the reason) when the blocker has been stuck under a week, when its idle time is unknown, or when the open or finished-issue search was cut.
 
 The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost. It also returns `suggestedLinks`: open issues whose summary or description names another open issue with no link between them, such as "D-12 mentions D-4, but they are not linked".
@@ -98,7 +96,7 @@ A new project has no history beyond creation, so stuck counts and forecasts stay
 - `src/service.js` is the Jira REST glue. Every call runs as the signed-in user, so Jira permissions apply. Keys are validated before they reach JQL.
 - `skill.md` tells other agents which tool to call and what to say about missing data.
 
-The tools compute the blocker graph and the ranking inside the function. The model gets a short answer, not raw issues. Root blockers are ranked by issues freed (counted over every fetched issue), then by issues further down the chain, then by idle time. The top one carries its owner, so "what first?" has one name and one issue key as the answer.
+The tools compute the blocker graph and the ranking inside the function. The model gets a short answer, not raw issues. Root blockers are ranked by issues freed (counted over every fetched issue), then by issues further down the chain, then by issue-days of link age, then by confirmed idle time. When a ticket needs several blockers cleared together, they are grouped by what a group frees: the group that frees the most tickets goes first, and each card shows what every ticket still waits on. The top one carries its owner, so "what first?" has one name and one issue key as the answer.
 
 The score is `100 - 50*stuck - 30*blocked - 20*duplicates`, rounded. Each factor is the share of open issues affected. Issues with unknown age count as open and are never scored as stuck. The score is a heuristic, and `scoreBreakdown` shows what cost the points.
 
@@ -106,17 +104,17 @@ How flow metrics are computed:
 - Work starts at the first status that is not backlog. Issues with no known start are left out of cycle stats, and the excluded count is reported.
 - "Done" means the Done status category, so issues without a Resolution count.
 - Done issues with no completion time are left out (`excludedNoCompletion`).
-- Waiting time follows one rule. A status counts as waiting if its name looks like blocked, waiting, hold, pending, review or queue, or if it is a backlog status such as Backlog, To Do, Por hacer, Open or Triage. Time spent back in a backlog status after work started is waiting, not active. The rule matches names and has no per-site setting.
+- Waiting time follows one rule. A status counts as waiting if its name looks like blocked, waiting, hold, pending, review or queue (also the common Spanish words), or if it is a backlog status such as Backlog, To Do, Por hacer, Pendiente, Open or Triage. When an issue is sitting in a status now, Jira tells us that status's category, and the category wins over the name. A status no fetched issue sits in is judged by name only. The statuses counted as waiting are listed in `waitingStatuses` and under the status table on the Flow and forecast tab. There is no per-site setting.
 - The forecast resamples weekly throughput and returns the weeks it used (`throughputWeeksUsed`, at most 12). The window starts at the oldest created issue it fetched, so a young project gets no empty weeks. Dates hold only if throughput stays like that sample and scope is fixed. A run that does not finish within two years has a null date.
 
 ## Limits
 
 - Read-only. One scope: `read:jira-work`. We built no write action because we could not verify how `rovo:mcp` confirms writes.
 - Each search reads at most 5 pages of 100 issues, and finished work from the last 84 days. A capped search is flagged `partial`.
-- The delivery impact is an estimate from one simple model (see above). The 24-hour changes come from link edits in changelogs and from blockers finished in that time. A move into a Blocked status is not detected. `suggestedLinks` reads only the fetched open issues and their descriptions. It misses keys of issues outside that set.
+- The delivery impact is an estimate from one simple model (see above). The 24-hour changes come from link edits in changelogs, from blockers finished in that time, and from blockers reopened in it (found by the status they left, matched by name). For blockers in other projects, up to 10 finished ones are looked up one by one; the brief says when the check was incomplete. A move into a Blocked status is not detected. `suggestedLinks` reads only the fetched open issues and their descriptions. It misses keys of issues outside that set.
 - When the search for finished issues is cut, the forecast carries `estimated: true` and the small-sample warning. It then uses only the most recent weeks and can look too optimistic.
 - Capped lists return `total`, `returned` and `truncated`, and the panel shows "N of M".
-- `project-health` traces the first 10 blocked issues, least recently updated first. With more, `rankingSubset` is true and the panel says so.
+- `project-health` follows the chains of up to 10 blocked issues with its request budget, starting behind the blockers that free the most. Chains already fetched cost nothing. When some chain is not followed to the end, `rankingSubset` is true and the panel says so.
 - Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Other custom types, such as "depends on", are not detected.
 - Ages come in three kinds. Complete history gives a confirmed age, used for the stuck list and the score. An empty history counts from creation. Truncated history gives only an upper bound, listed apart as `possiblyStuck` with `maxDays`. Missing history gives no age (`null`). The last two are left out of cycle statistics and still count as open. `historyCoverage` shows the split.
 - A blocker is read from the fetched issue first, then from the status in the link. Unknown blockers are looked up, at most 30, five at a time. A blocker the user cannot see, or that was not looked up, is reported as unverified. It is not counted as blocking, and its dependent is never offered as an issue with no open blocker.
