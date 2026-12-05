@@ -154,7 +154,7 @@ export function recentChanges(open, done, now = Date.now(), hours = 24) {
       const was = [...now_.filter((k) => !byBlocker.has(k)), ...removed.filter((k) => !(cache.get(k) && isDone(cache.get(k))))];
       if (was.length) {
         // Replay the edits in order: it was briefly unblocked only if the blocker set was empty at some moment.
-        const set = new Set(was), tracked = new Set([...was, ...added]);
+        const set = new Set(was), tracked = new Set([...byBlocker.keys()].filter((k) => !(cache.get(k) && isDone(cache.get(k))))); // a temporary blocker that spans the handoff counts too
         let gap = false;
         for (const l of [...byBlocker.values()].flat().filter((x) => tracked.has(x.added ?? x.removed)).sort((x, y) => x.at - y.at)) {
           if (l.added) set.add(l.added); else set.delete(l.removed);
@@ -416,6 +416,7 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
       assignee: r.assignee,
       action: r.action ?? (r.assignee === 'UNASSIGNED' ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`),
       alsoNeeded: r.together ?? [],
+      needsLine: r.needsLine, // per ticket, every approval it waits on: the same text the stand-up uses
       ownerLine: group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`,
       line: `Fix ${group.join(' and ')} today.${r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : group.length > 1 ? ` Neither frees anything alone: ${r.needsLine}.` : ''} ${group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
       why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.${waited}`,
