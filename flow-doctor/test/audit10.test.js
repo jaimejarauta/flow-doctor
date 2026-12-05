@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { recentChanges, healthReport } from '../src/core.js';
+
+const now = Date.parse('2026-12-01T00:00:00Z');
+const ago = (d) => new Date(now - d * 86400000).toISOString();
+const hours = (h) => new Date(now - h * 3600000).toISOString();
+const link = (k) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: k } });
+const mk = (key, o = {}) => ({
+  key,
+  fields: { summary: key, created: ago(60), assignee: o.assignee ? { displayName: o.assignee } : null, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } }, issuelinks: (o.blockedBy ?? []).map(link) },
+  changelog: { total: 0, histories: o.histories ?? [] },
+});
+const lookup = (db) => async (k) => { if (!db[k]) { const e = new Error('nf'); e.status = 404; throw e; } return db[k]; };
+
+test('audit10 #1/#2: a chain of joint approvals names every owner, and the card text carries them', async () => {
+  const db = {};
+  ['AP-1', 'AP-2', 'AP-3', 'AP-4'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy', 'Di'][i] }); });
+  db['T-1'] = mk('T-1', { blockedBy: ['AP-1', 'AP-2'] });
+  db['T-2'] = mk('T-2', { blockedBy: ['AP-2', 'AP-3'] });
+  db['T-3'] = mk('T-3', { blockedBy: ['AP-3', 'AP-4'] });
+  const h = await healthReport([db['T-1'], db['T-2'], db['T-3']], lookup(db), { now });
+  const first = h.today[0]; // the data the Health card renders: ownerLine under the heading, alsoNeeded in the heading
+  for (const [o, k] of [['Ana', 'AP-1'], ['Bea', 'AP-2'], ['Cy', 'AP-3'], ['Di', 'AP-4']]) assert.match(first.ownerLine, new RegExp(`${o} to clear ${k}`));
+  assert.deepEqual([first.issue, ...first.alsoNeeded].sort(), ['AP-1', 'AP-2', 'AP-3', 'AP-4']);
+  assert.match(first.line, /T-3 waits on AP-3 and AP-4/);
+  assert.equal(h.today.length, 1);
+});
+
+test('audit10 #3: issue-days stays fast on deep layered graphs', async () => {
+  for (const [layers, width] of [[21, 2], [23, 2]]) { // 43 and 47 issues: each layer links to both issues of the layer below
+    const db = { 'RT-0': mk('RT-0', { assignee: 'Ana' }) };
+    const histories = (ks) => ks.map((k) => ({ created: ago(5), items: [{ field: 'Link', toString: `This issue is blocked by ${k}` }] }));
+    let prev = ['RT-0'];
+    for (let l = 1; l <= layers; l++) {
+      const cur = Array.from({ length: l === layers ? 1 : width }, (_, i) => `LY${l}-${i}`);
+      cur.forEach((k) => { db[k] = mk(k, { blockedBy: prev, histories: histories(prev) }); });
+      prev = cur;
+    }
+    const open = Object.values(db).filter((i) => i.key !== 'RT-0');
+    const t0 = Date.now();
+    const h = await healthReport(open, lookup(db), { now, nodeBudget: 500, traceLimit: 50 });
+    assert.ok(Date.now() - t0 < 200, `took ${Date.now() - t0} ms`);
+    assert.equal(h.rootBlockers[0].key, 'RT-0');
+    assert.ok(h.rootBlockers[0].issueDaysWaiting > 0);
+  }
+});
+
+test('audit10 #4: removing the old blocker before adding the new one was briefly unblocked', () => {
+  const histories = [
+    { created: hours(10), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },
+    { created: hours(5), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] },
+  ];
+  const c = recentChanges([mk('T-1', { blockedBy: ['NEW-1'], histories }), mk('NEW-1'), mk('OLD-1')], [], now);
+  assert.equal(c.stillBlocked.length, 1);
+  assert.match(c.stillBlocked[0].reason, /briefly unblocked/);
+});
