@@ -9,7 +9,7 @@ Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). T
 
 ## Setup
 1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client.
-2. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. Any MCP client with HTTP transport works.
+2. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. Other MCP clients with HTTP transport should work with their own add command.
 3. Run `/mcp`, authorize once in the browser and select the same site you enabled the tools on, then ask "What should we unblock in PAY?".
 
 ## Which tool
@@ -24,15 +24,15 @@ Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). T
 | When will it be done? | `forecast-delivery(projectKey, remaining?)` |
 
 ## Stand-up: what do we unblock today
-1. `project-health(projectKey="PAY")`. Read `today` first: zero to three actions, each with `assignee`, `action`, `why`, `unblocks` and `downstream`. If `today` is empty and `blockedCount` is above 0, report that: with `cycle: true` the blocked issues wait on each other in a loop and a person has to break a link. Report them in order, with the issue key and owner. Do not reorder them; they are ranked by issues freed, then downstream issues traced, then idle time. `unblocks` counts every fetched issue; `downstream` only the traced ones (the first 10 blocked issues). `unblocks` are the issues that become unblocked once that issue is cleared. `downstream` also lists issues further down the chain or with other open blockers: do not say those are freed.
+1. `project-health(projectKey="PAY")`. Read `today` first: zero to three actions, each with `assignee`, `action`, `why`, `unblocks` and `downstream`. If `today` is empty and `blockedCount` is above 0, report that: with `cycle: true` the blocked issues wait on each other in a loop and a person has to break a link. Report them in order, with the issue key and owner. Do not reorder them; they are ranked by issues freed, then downstream issues, then issue-days of link age, then confirmed idle time. `unblocks` counts every fetched issue; `downstream` only the followed chains. When several blockers are needed together, `alsoNeeded` lists the others, `jointFrees` the tickets that group frees, and `needsLine` what each ticket still waits on: say that, never "all of them first". `unblocks` are the issues that become unblocked once that issue is cleared. `downstream` also lists issues further down the chain or with other open blockers: do not say those are freed.
 2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points. The score is rounded and the terms are approximate.
 3. For one action that needs detail, call `trace-blockers(issueKey=<an issue it unblocks>)`.
 Use `days=3` for a fast team.
 
 ## Stand-up brief
 1. `standup-brief(projectKey="PAY")`. Read `brief` aloud, in order. Each sentence is short and complete: the actions first, then what became blocked or unblocked in the last 24 hours, then the top stuck issues.
-2. `actions` holds the same actions in full. `line` is the spoken sentence. `deliveryImpactDays` is a scenario: how many days sooner the finish date comes if that blocker is cleared and all other open work is ready. Say "scenario", not forecast, and relay `deliveryImpactCaveat` once. `null` means no scenario, for example because a search was cut. `0` means the team has other work meanwhile.
-3. `issueDaysWaiting` is the sum of the days the issues behind a blocker have waited, where the history is known. Say "has held up work for about N issue-days".
+2. The brief names what it could not check (blockers of other projects past the lookup limit, a cut search). Relay those sentences. `actions` holds the same actions in full. `line` is the spoken sentence. `deliveryImpactDays` is a scenario: how many days sooner the finish date comes if that blocker is cleared and all other open work is ready. Say "scenario", not forecast, and relay `deliveryImpactCaveat` once. `null` means no scenario, for example because a search was cut. `0` means the team has other work meanwhile.
+3. `issueDaysWaiting` is the sum of the age of the links behind a blocker, where the history is known (`issueDaysKnown` of `issueDaysTotal` issues). It is link age, not proof of blocked time. Say "the links to it have stood for about N issue-days", and "at least" when some are unknown.
 4. `project-health` also returns `suggestedLinks`: open issues that mention another open issue without a link. Say "D-12 mentions D-4 but they are not linked" and ask a person to link them. Do not call them blockers.
 
 ## Why is PAY-123 late
@@ -40,7 +40,7 @@ Use `days=3` for a fast team.
 2. `cycle: true` means a dependency loop. Name the issues in it and say a person has to break it.
 
 ## Delivery confidence
-1. `flow-metrics(projectKey="PAY")`: `cycleDays` (Done issues with no completion date are skipped and counted in `excludedNoCompletion`), `flowEfficiencyPct`, `bottleneck`, and `aging` (past the historical median is `watch`, past p85 is `overdue`).
+1. `flow-metrics(projectKey="PAY")`: `cycleDays` (Done issues with no completion date are skipped and counted in `excludedNoCompletion`), `flowEfficiencyPct` (with `waitingStatuses`, the status names counted as waiting: relay them), `bottleneck`, and `aging` (past the historical median is `watch`, past p85 is `overdue`).
 2. `forecast-delivery(projectKey="PAY", remaining=N)`; omit `remaining` to count all open issues. Quote `confidence.p85` as the planning date, call p50 optimistic and p95 conservative. Say: if throughput stays like the last `throughputWeeksUsed` weeks and scope stays fixed, the work is done by that date in 85% of simulated runs. Use `throughputWeeksUsed`, not 12: a capped search shortens it. Then name the bottleneck and the overdue items as the levers.
 
 ## Duplicates
@@ -51,7 +51,7 @@ Use `days=3` for a fast team.
 ## Caveats to relay
 - Lists are capped. `find-stuck-issues` and `find-similar-issues` return `total`, `returned`, `truncated`: say "showing `returned` of `total`". `project-health` uses `stuckCount`/`stuckReturned`/`stuckTruncated`, `duplicateCount`/`duplicatesTruncated`; `flow-metrics` uses `agingTotal`/`agingReturned`/`agingTruncated`.
 - `partial: true` (a boolean on `project-health`, `find-stuck-issues`, `find-similar-issues`) means the search hit its page budget (up to 5 pages of 100) or the time limit (searching stops at 18 s), or blocker lookups were cut by it: counts are lower bounds. `fetched` says how many issues were read. On `flow-metrics` and `forecast-delivery`, `partial` is an object, `{done, open}`.
-- `rankingSubset: true` means `today` and `rootBlockers` come from the first `blockedTraced` of `blockedCount` blocked issues. Say so.
+- `rankingSubset: true` means `today` and `rootBlockers` come from the `blockedTraced` of `blockedCount` blocked issues whose chains were followed to the end (chains behind the biggest blockers first). Say so.
 - `traceTruncated` or `truncated` means a chain was cut; `restricted` (on `trace-blockers`) or `restrictedBlockers` (on `project-health`) lists issues the user cannot see. `unverifiedBlockedCount` is issues whose only blockers are hidden or unresolved: not counted as blocked. Say so and do not guess the missing issues.
 - `idleDays` of `null` on a root blocker means the age is unknown (no status history returned): say "unknown", never a number; `estimated: true` with a number means partial history, an upper bound. The stuck lists and the score use confirmed ages only. `historyCoverage` gives `{complete, truncated, missing}`. `find-stuck-issues` lists confirmed ages in `issues` and upper-bound ones apart in `possiblyStuck` (`maxDays`): say "possibly stuck, at most N days".
 - Blockers are links of type Blocks or any type labelled "is blocked by". A custom type with another label is not seen.

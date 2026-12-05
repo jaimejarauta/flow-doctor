@@ -450,7 +450,7 @@ test('health: impact, cost of delay and the spoken line for the top action', asy
   assert.deepEqual(calls, [[2, 10]]);
   assert.equal(t.issueDaysWaiting, 11); // XX-1 since its link was added; XX-2 has no link event, so its wait is unknown, not time since creation
   assert.equal(t.deliveryImpactDays, 14);
-  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer in this scenario. It has held up work for at least 11 issue-days (the wait is unknown for 1 of 2 issues).');
+  assert.equal(t.line, 'Fix RR-1 today. It frees 2 issues. Ana owns it. Clearing it brings the delivery date about 2 weeks closer in this scenario. The links to it have stood for at least 11 issue-days, counted from when each link was added (the date is unknown for 1 of 2 issues).');
   assert.match(t.deliveryImpactCaveat, /^This is a scenario/);
   const none = await healthReport(Object.values(db), async (k) => db[k], { now });
   assert.equal(none.today[0].deliveryImpactDays, null);

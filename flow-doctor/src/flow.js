@@ -3,15 +3,18 @@ import { historyComplete } from './core.js';
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
 // Statuses before work starts: whole names only, so "Ready for review" or "Renewal" are not mistaken for backlog.
-const BACKLOG = /^(backlog|to ?do|por hacer|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i;
-const WAIT = /blocked|wait|hold|pending|review|queue/i; // name heuristic, no per-site config yet
+const BACKLOG = /^(backlog|to ?do|por hacer|pendiente|a hacer|abierto|nuevo|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i;
+const WAIT = /blocked|wait|hold|pending|review|queue|bloquead|espera|revisi[oó]n|pendiente/i; // name heuristic, no per-site config yet
 // One rule for "not working on it": a waiting-type name or a backlog status. Used for efficiency, the bottleneck and the waiting flag; start detection uses BACKLOG alone.
-const isWaiting = (name) => WAIT.test(name ?? '') || BACKLOG.test(name ?? '');
+// Where Jira told us a status's category (every fetched issue carries its current one), the category wins over the name, so a custom or localized workflow is read correctly.
+export const categoryMap = (issues) => new Map(issues.filter((i) => i.fields.status?.name && i.fields.status.statusCategory?.key).map((i) => [i.fields.status.name, i.fields.status.statusCategory.key]));
+const isBacklog = (name, cats) => (cats?.has(name) ? cats.get(name) === 'new' : BACKLOG.test(name ?? ''));
+const isWaiting = (name, cats) => WAIT.test(name ?? '') || isBacklog(name, cats);
 // Terminal (finished) statuses by name, plus the issue's own status when it is Done. Time spent there is not work.
 const TERMINAL = /^(done|closed|resolved|completed?|released|cancel+ed|won'?t (do|fix)|rejected)$/i;
-const terminalTest = (issue) => {
+const terminalTest = (issue, cats) => {
   const fin = issue.fields.status?.statusCategory?.key === 'done' ? issue.fields.status.name : null;
-  return (name) => name === fin || TERMINAL.test(name ?? '');
+  return (name) => name === fin || (cats?.has(name) ? cats.get(name) === 'done' : TERMINAL.test(name ?? ''));
 };
 
 /** Completion time of a finished issue: the last transition into its (done) status category, so a reopened-and-redone issue uses its latest completion. Falls back to Resolution date. */
@@ -38,9 +41,9 @@ export function timeline(issue, now = Date.now()) {
 }
 
 /** Work start = entry into the first non-backlog status (creation if born in one). null = unknown (still in backlog, never worked, truncated history). */
-function startOf(issue, tl, isTerminal) {
+function startOf(issue, tl, isTerminal, cats) {
   if (!historyComplete(issue) || issue.fields.status?.statusCategory?.key === 'new') return null;
-  return tl.find((t) => !BACKLOG.test(t.status) && !isTerminal(t.status))?.from ?? null; // a ticket born in Done never shows work starting
+  return tl.find((t) => !isBacklog(t.status, cats) && !isTerminal(t.status))?.from ?? null; // a ticket born in Done never shows work starting
 }
 
 /** Time from `s` spent in terminal statuses (a reopened issue's earlier Done spell). */
@@ -53,14 +56,14 @@ export function percentile(sorted, p) {
 }
 
 /** Cycle-time distribution, flow efficiency and per-status time share over resolved issues. */
-export function cycleStats(done, now = Date.now()) {
+export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
   const cycles = [], share = {};
   let active = 0, total = 0;
   let excluded = 0, noCompletion = 0;
   for (const i of done) {
     // A Done issue with no completion timestamp would be timed up to "now": leave it out rather than invent a cycle.
     if (i.fields.status?.statusCategory?.key === 'done' && completedAt(i) == null) { noCompletion++; continue; }
-    const tl = timeline(i, now), isT = terminalTest(i), s = startOf(i, tl, isT);
+    const tl = timeline(i, now), isT = terminalTest(i, cats), s = startOf(i, tl, isT, cats);
     if (s == null) { excluded++; continue; }
     const end = tl[tl.length - 1].to;
     cycles.push(+((end - s - terminalMs(tl, s, isT)) / DAY).toFixed(2)); // a reopened issue's Done spell is not cycle time
@@ -69,12 +72,12 @@ export function cycleStats(done, now = Date.now()) {
       if (!d || isT(t.status)) continue;
       share[t.status] = (share[t.status] ?? 0) + d;
       total += d;
-      if (!isWaiting(t.status)) active += d;
+      if (!isWaiting(t.status, cats)) active += d;
     }
   }
   cycles.sort((a, b) => a - b);
   const byStatus = Object.entries(share)
-    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status) }))
+    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status, cats) }))
     .sort((a, b) => b.days - a.days);
   return {
     sample: cycles.length,
@@ -83,16 +86,17 @@ export function cycleStats(done, now = Date.now()) {
     cycleDays: { p50: percentile(cycles, 50), p70: percentile(cycles, 70), p85: percentile(cycles, 85), p95: percentile(cycles, 95) },
     flowEfficiencyPct: total ? Math.round((100 * active) / total) : null,
     byStatus,
+    waitingStatuses: byStatus.filter((x) => x.waiting).map((x) => x.status), // the names counted as waiting, so a reader can check them against their workflow
     bottleneck: byStatus[0]?.status ?? null, // waiting statuses (Blocked, In Review) can be the bottleneck
   };
 }
 
 /** Open issues whose age since work start exceeds the historical p50 (watch) / p85 (overdue). */
-export function agingWip(open, stats, now = Date.now()) {
+export function agingWip(open, stats, now = Date.now(), cats = categoryMap(open)) {
   const { p50, p85 } = stats.cycleDays;
   if (p50 == null) return [];
   return open
-    .map((i) => { const tl = timeline(i, now), isT = terminalTest(i), s = startOf(i, tl, isT); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s - terminalMs(tl, s, isT)) / DAY).toFixed(1) }; })
+    .map((i) => { const tl = timeline(i, now), isT = terminalTest(i, cats), s = startOf(i, tl, isT, cats); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s - terminalMs(tl, s, isT)) / DAY).toFixed(1) }; })
     .filter((r) => r.ageDays != null)
     .filter((r) => r.ageDays > p50)
     .map((r) => ({ ...r, alert: r.ageDays > p85 ? 'overdue' : 'watch', note: `${r.ageDays}d old vs p50 ${p50}d / p85 ${p85}d` }))
@@ -192,9 +196,10 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
 }
 
 export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
-  const stats = cycleStats(done, now);
+  const cats = categoryMap([...done, ...open]);
+  const stats = cycleStats(done, now, cats);
   const fc = forecastFor(done, open, { now, remaining, doneTruncated, openTruncated });
   const weeks = fc.throughputWeeksUsed;
-  const agingAll = agingWip(open, stats, now);
+  const agingAll = agingWip(open, stats, now, cats);
   return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
 }

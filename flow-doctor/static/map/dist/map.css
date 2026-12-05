@@ -22,6 +22,7 @@ h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; font-weight: 600; }
 
 .edge { stroke: var(--line); stroke-width: 1.4; fill: none; }
 .edge.top, .edge.lit { stroke: var(--root); stroke-width: 2.2; }
+.edge.done { stroke-dasharray: 2 5; opacity: .6; }
 .edge.loop { stroke: var(--loop); stroke-width: 2.2; stroke-dasharray: 6 4; }
 .arrow { fill: var(--line); } .arrow.loop { fill: var(--loop); } .arrow.lit { fill: var(--root); }
 

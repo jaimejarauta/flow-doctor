@@ -49,7 +49,7 @@ const Loaded = ({ title, state, retry, children }) => {
 const Partial = ({ search, trace, subset, cycle }) => (search || trace || subset || cycle) && (
   <SectionMessage appearance="warning" title="Partial data">
     {search && <Text>{search}</Text>}
-    {subset && <Text>Actions and root blockers come from the first {subset.traced} of {subset.total} blocked issues fetched (least recently updated first). Frees counts all fetched issues; Downstream counts only the traced ones.</Text>}
+    {subset && <Text>Actions and root blockers come from the {subset.traced} of {subset.total} blocked issues whose chains we could follow to the end; issues behind the blockers that free the most are followed first. Frees counts all fetched issues; Downstream counts only the followed ones.</Text>}
     {trace && <Text>Some blocker chains were cut at the depth, node or time limit.</Text>}
     {cycle && <Text>Some blocked issues wait on each other in a loop. Break one "is blocked by" link.</Text>}
   </SectionMessage>
@@ -74,6 +74,7 @@ const NothingToUnblock = ({ h }) => {
     : '';
   if (!h.blockedCount && hidden) return <EmptyState header="Blocked by issues you can't see" description={hidden} />;
   if (!h.blockedCount && h.partial) return <EmptyState header="Nothing found in the part we read" description={`We read ${plural(h.fetched, 'open issue')} before the search stopped. Others may be blocked.`} />;
+  if (!h.blockedCount && h.unknownAgeCount > 0) return <EmptyState header="Nothing to unblock in what we could read" description={`No open issue is blocked, and none we could date is idle past the threshold. ${plural(h.unknownAgeCount, 'issue')} ${h.unknownAgeCount === 1 ? 'has' : 'have'} no complete status history, so ${h.unknownAgeCount === 1 ? 'its' : 'their'} idle time is unknown.`} />;
   if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or idle past the threshold." />;
   const why = h.cycle
     ? 'Some wait on each other in a loop, so none is the root. Remove one "is blocked by" link to break it.'
@@ -98,6 +99,7 @@ const UnblockToday = ({ h }) => {
             <Owner name={first.assignee} />
           </Inline>
           <Text><Strong>{first.ownerLine ?? owns(first)}</Strong></Text>
+          {first.needsLine && <Text>{first.needsLine}.</Text>}
           <Text>{first.why}</Text>
           {first.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(first.deliveryImpactDays, 'day')} sooner in this scenario. {first.deliveryImpactCaveat}</Text>}
         </Stack>
@@ -219,6 +221,7 @@ const Metrics = ({ f }) => (f.sample ? (
         { content: <Text>{s.pct}%</Text> },
       ])}
     />
+    <Text>Counted as waiting: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category (read from Jira when an issue sits in it now). Rename statuses if this does not match your workflow.</Text>
   </Stack>
 ) : <NoHistory />);
 
@@ -293,7 +296,7 @@ const App = () => {
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.300">
               <UnblockToday h={h} />
-              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 20 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 18 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
               <StuckIssues data={h} />
               <SuggestedLinks data={h} />
@@ -307,7 +310,7 @@ const App = () => {
         <TabPanel>
           <Loaded title="flow metrics" state={flow} retry={retryFlow}>{(f) => (
             <Stack space="space.250">
-              <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget or 20 s time limit: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
+              <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget or 18 s time limit: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
               <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
               <Metrics f={f} />
               <Aging f={f} />

@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { flowReport, forecastFor, throughputWeeks, weeklyThroughput, unblockImpact } from './flow.js';
-import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, standupBrief, paginate, capList } from './core.js';
+import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, crossProjectDone, standupBrief, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
@@ -70,13 +70,15 @@ export async function similar({ issueKey: k }) {
 export async function projects() {
   const out = [], deadline = Date.now() + BUDGET_MS;
   let partial = false;
-  for (let at = 0; at < 1000;) { // pages of 100, so a site with many projects is not cut at the first page
+  let at = 0;
+  for (; at < 1000;) { // pages of 100, so a site with many projects is not cut at the first page
     const r = await raceDeadline(() => jira(route`/rest/api/3/project/search?maxResults=100&startAt=${at}&orderBy=name`), deadline);
     if (r === TIMEOUT) { partial = true; break; } // out of time: show the projects we have, flagged
     out.push(...(r.values ?? []));
     if (r.isLast || !r.values?.length) break;
     at += r.values.length;
   }
+  if (at >= 1000) partial = true; // stopped at the project cap, not at the last page
   return { partial, projects: out.map((p) => ({ key: p.key, name: p.name })) };
 }
 
@@ -112,8 +114,10 @@ export async function standup({ projectKey: p }) {
   const r = await healthData(p, 7);
   if (!r.h) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] }, r.failed);
   const { h, o, d, now } = r;
-  const changesChecked = !d.unavailable && !d.truncated;
-  const changes = recentChanges(o.issues, d.unavailable ? [] : d.issues, now);
+  // Blockers from other projects are not in this project's finished search: look the finished ones up so their finish time counts.
+  const cross = d.unavailable ? { issues: [], complete: true } : await crossProjectDone(o.issues, d.issues, (k) => jira(route`/rest/api/3/issue/${k}?fields=summary,status,created,resolutiondate,statuscategorychangedate`), { deadline: now + BUDGET_MS });
+  const changesChecked = !d.unavailable && !d.truncated && cross.complete;
+  const changes = recentChanges(o.issues, d.unavailable ? [] : [...d.issues, ...cross.issues], now);
   const stuck = h.stuck.slice(0, 3);
   const partial = o.truncated || h.timedOut;
   const brief = standupBrief({ ...h, partial }, changes, { changesChecked });

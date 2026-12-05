@@ -31,21 +31,21 @@ That review is the root blocker. Finish it, and the servers can move.
 Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud.
 
 9
-00:00:42,539 --> 00:00:46,546
-It only reads your issues and the links between them. It stores nothing.
+00:00:42,539 --> 00:00:46,170
+It reads your Jira data, never changes it, and stores nothing.
 
 10
-00:00:47,197 --> 00:00:53,387
+00:00:46,820 --> 00:00:53,010
 The same logic also serves AI assistants through MCP: a standard way for them to use tools.
 
 11
-00:00:54,700 --> 00:00:57,413
+00:00:54,300 --> 00:00:57,013
 So an AI assistant can ask the same question.
 
 12
-00:00:58,063 --> 00:01:05,013
+00:00:57,663 --> 00:01:04,614
 This is the real result of the project-health tool, on the same test project: the score, and one action for today.
 
 13
-00:01:06,299 --> 00:01:11,581
-Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.
+00:01:05,899 --> 00:01:10,831
+Flow Doctor shows what to clear first today, in Jira or through your AI assistant.

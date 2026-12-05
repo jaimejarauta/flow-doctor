@@ -15,18 +15,20 @@ const mk = (key, o = {}) => ({
 });
 const lookup = (db) => async (k) => { if (!db[k]) { const e = new Error('nf'); e.status = 404; throw e; } return db[k]; };
 
-test('audit10 #1/#2: a chain of joint approvals names every owner, and the card text carries them', async () => {
+test('audit10 #1/#2 (audit15 #6): a chain of joint approvals is split into pairs that each free a ticket', async () => {
   const db = {};
   ['AP-1', 'AP-2', 'AP-3', 'AP-4'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy', 'Di'][i] }); });
   db['T-1'] = mk('T-1', { blockedBy: ['AP-1', 'AP-2'] });
   db['T-2'] = mk('T-2', { blockedBy: ['AP-2', 'AP-3'] });
   db['T-3'] = mk('T-3', { blockedBy: ['AP-3', 'AP-4'] });
   const h = await healthReport([db['T-1'], db['T-2'], db['T-3']], lookup(db), { now });
-  const first = h.today[0]; // the data the Health card renders: ownerLine under the heading, alsoNeeded in the heading
-  for (const [o, k] of [['Ana', 'AP-1'], ['Bea', 'AP-2'], ['Cy', 'AP-3'], ['Di', 'AP-4']]) assert.match(first.ownerLine, new RegExp(`${o} to clear ${k}`));
-  assert.deepEqual([first.issue, ...first.alsoNeeded].sort(), ['AP-1', 'AP-2', 'AP-3', 'AP-4']);
-  assert.match(first.line, /T-3 waits on AP-3 and AP-4/);
-  assert.equal(h.today.length, 1);
+  const [first, second] = h.today; // the first card is a pair that really frees a ticket, not all four owners
+  assert.deepEqual([first.issue, ...first.alsoNeeded].sort(), ['AP-1', 'AP-2']);
+  assert.match(first.ownerLine, /Ana to clear AP-1/); assert.match(first.ownerLine, /Bea to clear AP-2/);
+  assert.doesNotMatch(first.ownerLine, /Cy|Di/);
+  assert.deepEqual(first.jointFrees, ['T-1']);
+  assert.match(first.needsLine, /T-1 waits on AP-[12] and AP-[12]/);
+  assert.deepEqual([second.issue, ...second.alsoNeeded].sort(), ['AP-3', 'AP-4']);
 });
 
 test('audit10 #3: issue-days stays fast on deep layered graphs', async () => {
