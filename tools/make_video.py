@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build docs/video/flow-doctor-demo-<ver>.mp4 (+ .srt, narration-<ver>.txt), ver = v3 by default (v2 builds only from git history): animated diagrams drawn
-in tools/video_<ver>.html, narrated by the script in tools/narration_<ver>.py.
+"""Build docs/video/flow-doctor-demo-<ver>.mp4 (+ .srt, narration-<ver>.txt), ver = v4 by default: the real Flow health page (a screenshot of the test site, panned and zoomed) and
+animated diagrams drawn in tools/video_<ver>.html, narrated by the script in tools/narration_<ver>.py.
 
 From the repo root:
  1. voice (Kokoro-82M, local): see tools/tts_kokoro.py, argument <ver>     -> one wav per sentence in build/cache/tts
@@ -30,7 +30,7 @@ import hashlib, importlib, json, os, re, shutil, struct, subprocess, sys, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent; os.chdir(ROOT); sys.path.insert(0, str(ROOT / "tools"))
-VER = next((a for a in sys.argv[1:] if not a.startswith("-")), "v3"); N = importlib.import_module(f"narration_{VER}"); NARR = N.NARR
+VER = next((a for a in sys.argv[1:] if not a.startswith("-")), "v4"); N = importlib.import_module(f"narration_{VER}"); NARR = N.NARR
 
 B = ROOT / "build" / VER; CACHE = ROOT / "build" / "cache"; OUT = ROOT / "docs" / "video"; SHOT = ROOT / "build" / "jira" / "health.png"
 PAGE = ROOT / "tools" / f"video_{VER}.html"; FFMPEG = shutil.which("ffmpeg")
@@ -119,6 +119,18 @@ def voice(tl, total):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(bytes(pcm[:round(total * SR) * 2]))
 
 
+def with_music(total):
+    """Quiet music bed under the voice, ducked further while someone speaks. Track and licence: docs/video/music/CREDITS.txt."""
+    f = ("[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit[v][sc];"
+         "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=-21dB,afade=t=in:d=2,afade=t=out:st=%.2f:d=3[m];"
+         "[m][sc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=500[d];"
+         "[v][d]amix=inputs=2:duration=longest:normalize=0" % max(total - 3, 0))
+    out = B / "mix.wav"
+    subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(B / "voice.wav"), "-stream_loop", "-1", "-i", str(OUT / "music" / "bed.mp3"),
+                    "-filter_complex", f, "-t", f"{total:.3f}", str(out)], check=True)
+    return out
+
+
 def render(D, tl, stills):
     """Render the scenes whose cached file is missing and return scene -> video file. A scene's key covers what can change
     its pixels: its own <section>, the shared CSS and JS, the data (with the capture's hash), its timings and captions."""
@@ -156,7 +168,7 @@ def main():
     if stills: return
     voice(tl, total); (B / "scenes.txt").write_text("".join(f"file '{seg[n]}'\n" for n in tl))
     mp4 = OUT / f"flow-doctor-demo-{VER}.mp4"
-    subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(B / "scenes.txt"), "-i", str(B / "voice.wav"), "-map", "0:v", "-map", "1:a",
+    subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(B / "scenes.txt"), "-i", str(with_music(total)), "-map", "0:v", "-map", "1:a",
                     "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=7", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-t", f"{total:.3f}",
                     "-movflags", "+faststart", str(mp4)], check=True)  # scenes are joined as they are; only the audio is encoded
     ts = lambda x: f"{int(x // 3600):02d}:{int(x % 3600 // 60):02d}:{int(x % 60):02d},{int(x % 1 * 1000):03d}"

@@ -1,0 +1,51 @@
+1
+00:00:00,600 --> 00:00:05,352
+Flow Doctor puts one answer at the top of your Jira project: what to unblock today.
+
+2
+00:00:06,003 --> 00:00:09,458
+Here, one issue with no owner is holding back 2 others.
+
+3
+00:00:10,108 --> 00:00:16,079
+Below it sits a health score. This test project scores 80, and loses 20 points to blocked work.
+
+4
+00:00:16,728 --> 00:00:21,852
+And a table names each root blocker, the issue at the very end of a chain, with its owner.
+
+5
+00:00:23,166 --> 00:00:26,676
+Say the billing migration is late, and Jira shows it as blocked.
+
+6
+00:00:27,326 --> 00:00:31,230
+It waits on new servers, and the servers wait on a security review.
+
+7
+00:00:31,880 --> 00:00:35,887
+That review is the root blocker. Finish it, and the servers can move.
+
+8
+00:00:37,200 --> 00:00:41,890
+Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud.
+
+9
+00:00:42,539 --> 00:00:46,546
+It only reads your issues and the links between them. It stores nothing.
+
+10
+00:00:47,197 --> 00:00:53,387
+The same logic also serves AI assistants through MCP: a standard way for them to use tools.
+
+11
+00:00:54,700 --> 00:00:57,413
+So an AI assistant can ask the same question.
+
+12
+00:00:58,063 --> 00:01:05,013
+This is the real result of the project-health tool, on the same test project: the score, and one action for today.
+
+13
+00:01:06,299 --> 00:01:11,581
+Flow Doctor shows the one issue to fix today, in Jira or through your AI assistant.
