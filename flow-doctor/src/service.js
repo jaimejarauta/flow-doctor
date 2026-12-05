@@ -78,6 +78,14 @@ export async function projects() {
   return { projects: out.map((p) => ({ key: p.key, name: p.name })) };
 }
 
+/** The delivery estimate needs both searches complete (the open backlog sets what is left to do); otherwise the actions carry no date and say why. */
+export function impactSetup(o, d, now) {
+  if (o.truncated) return { impact: null, impactWhy: 'the open search was cut, so the size of the backlog is unknown' };
+  if (d.unavailable || d.truncated) return { impact: null, impactWhy: d.unavailable ? 'we could not read the finished issues' : 'the finished-issue search was cut' };
+  const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
+  return { impact: (freed, hold) => unblockImpact(weekly, o.issues.length, freed, hold) };
+}
+
 // Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.
 async function healthData(p, days) {
   const deadline = Date.now() + BUDGET_MS;
@@ -85,12 +93,7 @@ async function healthData(p, days) {
   // description is read only here, to find missing links
   const [o, d] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, undefined, deadline)]);
   if (o.unavailable) return { failed: o.error };
-  let impact = null, impactWhy; // needs a complete finished-issue read; otherwise the actions carry no date estimate, and say why
-  if (d.unavailable || d.truncated) impactWhy = d.unavailable ? 'we could not read the finished issues' : 'the finished-issue search was cut';
-  else {
-    const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
-    impact = (freed, hold) => unblockImpact(weekly, o.issues.length, freed, hold);
-  }
+  const { impact, impactWhy } = impactSetup(o, d, now);
   const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, now });
   return { o, d, h, now };
 }

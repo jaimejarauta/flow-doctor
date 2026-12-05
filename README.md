@@ -12,7 +12,7 @@ Ask `project-health` and the first thing back is up to three actions. Each has a
 
 ```
 1. Fix D-6 today. It frees 2 issues. Nobody owns it. Clearing it brings the delivery date
-   about 1 week closer (estimate). It has held up work for about 41 issue-days.
+   about 1 week closer in this scenario. It has held up work for about 41 issue-days.
 2. Fix D-13 today. It frees 1 issue. Ana owns it. It has held up work for about 19 issue-days.
 ```
 
@@ -21,7 +21,7 @@ This output is illustrative: made-up owners and ages. The JSON carries the same 
 Two numbers come with a plain rule.
 
 - **Issue-days waiting.** An issue "frees" when the blocker is its only open blocker. For each issue behind a blocker we count the days since its link to the blocker chain was added. The changelog gives that date. With no link event, the wait is unknown and the line says so. This number breaks ties between blockers.
-- **Delivery impact.** It is an estimate in whole weeks. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is how much sooner the 85% date comes. It is often 0, because a team with other work loses nothing while it waits. There is no estimate (`null`, with the reason) when the blocker has been stuck under a week, when its idle time is unknown, or when the finished-issue search was cut.
+- **Delivery impact.** It is a scenario in whole weeks, and it assumes all other open work is ready to start. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is how much sooner the 85% date comes. It is often 0, because a team with other work loses nothing while it waits. There is no estimate (`null`, with the reason) when the blocker has been stuck under a week, when its idle time is unknown, or when the open or finished-issue search was cut.
 
 The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost. It also returns `suggestedLinks`: open issues whose summary or description names another open issue with no link between them, such as "D-12 mentions D-4, but they are not linked".
 

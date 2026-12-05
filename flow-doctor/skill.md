@@ -31,7 +31,7 @@ Use `days=3` for a fast team.
 
 ## Stand-up brief
 1. `standup-brief(projectKey="PAY")`. Read `brief` aloud, in order. Each sentence is short and complete: the actions first, then what became blocked or unblocked in the last 24 hours, then the top stuck issues.
-2. `actions` holds the same actions in full. `line` is the spoken sentence. `deliveryImpactDays` is an estimate of how many days sooner the 85% date comes if that blocker is cleared. Say "estimate" and relay `deliveryImpactCaveat` once. `null` means no estimate. `0` means the team has other work meanwhile.
+2. `actions` holds the same actions in full. `line` is the spoken sentence. `deliveryImpactDays` is a scenario: how many days sooner the finish date comes if that blocker is cleared and all other open work is ready. Say "scenario", not forecast, and relay `deliveryImpactCaveat` once. `null` means no scenario, for example because a search was cut. `0` means the team has other work meanwhile.
 3. `issueDaysWaiting` is the sum of the days the issues behind a blocker have waited, where the history is known. Say "has held up work for about N issue-days".
 4. `project-health` also returns `suggestedLinks`: open issues that mention another open issue without a link. Say "D-12 mentions D-4 but they are not linked" and ask a person to link them. Do not call them blockers.
 

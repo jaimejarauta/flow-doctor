@@ -80,7 +80,6 @@ const NothingToUnblock = ({ h }) => {
   return <EmptyState header="No single blocker to clear" description={`${plural(h.blockedCount, 'issue')} blocked. ${why} ${hidden}`.trim()} />;
 };
 
-const frees = (t) => (t.unblocks.length ? `It frees ${plural(t.unblocks.length, 'issue')}: ${t.unblocks.join(', ')}.` : t.downstream.length ? 'Clearing it alone frees nothing yet.' : '');
 const owns = (t) => (t.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${t.assignee} owns it.`);
 
 // The one answer first, then the rest of today's list in smaller type.
@@ -91,15 +90,15 @@ const UnblockToday = ({ h }) => {
     <Stack space="space.200">
       <Box xcss={answer}>
         <Stack space="space.100">
-          <Heading size="large">{first.downstream.length ? `Clear ${first.issue} first` : first.action}</Heading>
+          <Heading size="large">{first.downstream.length ? `Clear ${[first.issue, ...(first.alsoNeeded ?? [])].join(' and ')} first` : first.action}</Heading>
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Link href={browse(first.issue)}>{first.issue}</Link>
             <Text>{first.summary}</Text>
             <Owner name={first.assignee} />
           </Inline>
-          <Text><Strong>{[frees(first), owns(first)].filter(Boolean).join(' ')}</Strong></Text>
+          <Text><Strong>{owns(first)}</Strong></Text>
           <Text>{first.why}</Text>
-          {first.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(first.deliveryImpactDays, 'day')} sooner (estimate, 85% confidence). {first.deliveryImpactCaveat}</Text>}
+          {first.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(first.deliveryImpactDays, 'day')} sooner in this scenario. {first.deliveryImpactCaveat}</Text>}
         </Stack>
       </Box>
       {rest.length > 0 && (
@@ -108,7 +107,7 @@ const UnblockToday = ({ h }) => {
           {rest.map((t) => (
             <Inline key={t.issue} space="space.100" shouldWrap>
               <Link href={browse(t.issue)}>{t.issue}</Link>
-              <Text>{t.action}. {frees(t)} {t.why}</Text>
+              <Text>{t.action}. {t.why}</Text>
             </Inline>
           ))}
         </Stack>
