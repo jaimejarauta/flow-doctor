@@ -46,7 +46,7 @@ The blocker walk and the ranking run inside the Forge function, so the model get
 
 The health score is 100 minus a penalty for each share of stuck, blocked and duplicate issues. It is a heuristic, and the breakdown shows what cost the points.
 
-102 offline tests run without a Jira site.
+The tests run offline, without a Jira site.
 
 The delivery scenario is simple. We run the seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. Both runs assume all other open work is ready to start. The gap is the scenario's answer, and the app gives none when the open or finished search was cut. It is often 0, because a team with plenty of other work loses nothing while it waits.
 
@@ -81,7 +81,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 - The manifest has the `app.rovo` metadata Atlassian requires from 2027-01-05. The latest Forge CLI does not know that key yet, so its schema check flags it. `forge lint` passes.
 - Each search reads at most 500 issues. Finished work covers the last 84 days.
 - Blockers are links of type Blocks, or any type labelled "is blocked by". Other custom link types are not detected.
-- Ranking traces the first 10 blocked issues.
+- Ranking follows blocker chains within a fixed read budget. Issues behind a blocker we already read cost nothing, and the page says when a chain was not followed to the end.
 - Blockers the user cannot see are reported as unverified, not counted as blocking.
 - Duplicate detection compares words, not meaning.
 - The delivery impact is a scenario from a simple model that assumes all other open work is ready. It is often 0, and it is missing for a project with no finished issues.

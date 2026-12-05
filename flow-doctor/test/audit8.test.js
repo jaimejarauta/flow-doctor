@@ -87,6 +87,6 @@ test('audit8 minor: map hover lists every freed ticket; two approvals both neede
   assert.equal(h2.today.length, 1);
   assert.match(h2.today[0].line, /AP-1/);
   assert.match(h2.today[0].line, /AP-2/);
-  assert.match(h2.today[0].line, /both/i);
+  assert.match(h2.today[0].line, /AP-1 and AP-2/);
   assert.ok(!/frees 0|frees nothing/.test(h2.today[0].line));
 });
