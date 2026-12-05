@@ -120,7 +120,7 @@ How flow metrics are computed:
 - Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Other custom types, such as "depends on", are not detected.
 - Ages come in three kinds. Complete history gives a confirmed age, used for the stuck list and the score. An empty history counts from creation. Truncated history gives only an upper bound, listed apart as `possiblyStuck` with `maxDays`. Missing history gives no age (`null`). The last two are left out of cycle statistics and still count as open. `historyCoverage` shows the split.
 - A blocker is read from the fetched issue first, then from the status in the link. Unknown blockers are looked up, at most 30, five at a time. A blocker the user cannot see, or that was not looked up, is reported as unverified. It is not counted as blocking, and its dependent is never offered as an issue with no open blocker.
-- Each call has one 20-second budget, covering search, lookups and tracing. Jira cuts a call off at 25 seconds. When the budget runs out, the result comes back with `partial: true`.
+- Searching and lookups stop after 18 seconds, and the result comes back with `partial: true`. Jira cuts a call off at 25 seconds.
 - A reopened issue's cycle time leaves out the time it sat Done. Done statuses are matched by name (Done, Closed, Resolved, Completed, Released, Cancelled, Won't do, Rejected) plus the issue's own Done status. A custom name for an earlier Done spell is not recognised. An issue created straight in Done has no work start and is excluded.
 - Duplicate detection compares words, not meaning. A person confirms.
 - `rovo:mcp` is in preview. Each site needs an admin to turn the tools on.
