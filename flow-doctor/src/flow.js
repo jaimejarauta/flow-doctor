@@ -1,9 +1,9 @@
-import { historyComplete } from './core.js';
+import { historyComplete, BACKLOG_NAME } from './core.js';
 // Flow analytics: cycle-time distribution, flow efficiency, aging WIP, Monte Carlo forecast.
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
 // Statuses before work starts: whole names only, so "Ready for review" or "Renewal" are not mistaken for backlog.
-const BACKLOG = /^(backlog|to ?do|por hacer|pendiente|a hacer|abierto|nuevo|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i;
+const BACKLOG = BACKLOG_NAME;
 const WAIT = /blocked|wait|hold|pending|review|queue|bloquead|espera|revisi[oó]n|pendiente/i; // name heuristic, no per-site config yet
 // One rule for "not working on it": a waiting-type name or a backlog status. Used for efficiency, the bottleneck and the waiting flag; start detection uses BACKLOG alone.
 // Where Jira told us a status's category (every fetched issue carries its current one), the category wins over the name, so a custom or localized workflow is read correctly.
@@ -86,7 +86,8 @@ export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
     for (const t of tl) {
       const d = Math.max(0, t.to - Math.max(t.from, s));
       if (!d || isT(t.status, t.id)) continue;
-      share[t.status] = (share[t.status] ?? 0) + d; ids[t.status] ??= t.id;
+      const sk = `${t.id ?? ''}\u0001${t.status}`; // two statuses may share a name: keep them apart by id
+      share[sk] = (share[sk] ?? 0) + d; ids[sk] ??= t.id;
       total += d;
       if (!known(t.status, cats, t.id)) unclassified.add(t.status);
       if (!isWaiting(t.status, cats, t.id)) active += d;
@@ -94,7 +95,7 @@ export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
   }
   cycles.sort((a, b) => a - b);
   const byStatus = Object.entries(share)
-    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status, cats, ids[status]) }))
+    .map(([sk, ms]) => { const status = sk.split('\u0001')[1]; return { status, ...(ids[sk] != null ? { id: ids[sk] } : {}), days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status, cats, ids[sk]) }; })
     .sort((a, b) => b.days - a.days);
   return {
     sample: cycles.length,
@@ -104,7 +105,7 @@ export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
     flowEfficiencyPct: total ? Math.round((100 * active) / total) : null,
     byStatus,
     unclassifiedStatuses: [...unclassified], // no category from Jira and no familiar name: counted as work, so efficiency and start times may be off
-    waitingStatuses: byStatus.filter((x) => x.waiting).map((x) => x.status), // the names counted as waiting, so a reader can check them against their workflow
+    waitingStatuses: [...new Set(byStatus.filter((x) => x.waiting).map((x) => x.status))], // the names counted as waiting, so a reader can check them against their workflow
     bottleneck: byStatus[0]?.status ?? null, // waiting statuses (Blocked, In Review) can be the bottleneck
   };
 }
@@ -114,10 +115,14 @@ export function agingWip(open, stats, now = Date.now(), cats = categoryMap(open)
   const { p50, p85 } = stats.cycleDays;
   if (p50 == null) return [];
   return open
-    .map((i) => { const tl = timeline(i, now), isT = terminalTest(i, cats), s = startOf(i, tl, isT, cats); return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s - terminalMs(tl, s, isT)) / DAY).toFixed(1) }; })
+    .map((i) => {
+      const tl = timeline(i, now), isT = terminalTest(i, cats), s = startOf(i, tl, isT, cats);
+      const unsure = s == null ? [] : [...new Set(tl.filter((t) => t.to > s && !isT(t.status, t.id) && !known(t.status, cats, t.id)).map((t) => t.status))]; // time in a status we could not classify counts as work
+      return { key: i.key, summary: i.fields.summary, status: i.fields.status?.name, ageDays: s == null ? null : +((now - s - terminalMs(tl, s, isT)) / DAY).toFixed(1), unsure };
+    })
     .filter((r) => r.ageDays != null)
     .filter((r) => r.ageDays > p50)
-    .map((r) => ({ ...r, alert: r.ageDays > p85 ? 'overdue' : 'watch', note: `${r.ageDays}d old vs p50 ${p50}d / p85 ${p85}d` }))
+    .map(({ unsure, ...r }) => ({ ...r, alert: r.ageDays > p85 ? 'overdue' : 'watch', note: `${r.ageDays}d old vs p50 ${p50}d / p85 ${p85}d`, ...(unsure.length ? { unclassified: unsure, note: `${r.ageDays}d old vs p50 ${p50}d / p85 ${p85}d. The age may be too high: it counts time in ${unsure.join(', ')}, which we could not classify` } : {}) }))
     .sort((a, b) => b.ageDays - a.ageDays);
 }
 
@@ -220,5 +225,7 @@ export function flowReport(done, open, { now = Date.now(), remaining, doneTrunca
   const fc = forecastFor(done, open, { now, remaining, doneTruncated, openTruncated });
   const weeks = fc.throughputWeeksUsed;
   const agingAll = agingWip(open, stats, now, cats);
-  return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { statusesUnread, done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
+  // A status seen only in open work still needs its warning: it can make a young ticket look overdue.
+  const unclassifiedStatuses = [...new Set([...stats.unclassifiedStatuses, ...agingAll.flatMap((r) => r.unclassified ?? [])])];
+  return { ...stats, unclassifiedStatuses, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { statusesUnread, done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
 }

@@ -524,7 +524,7 @@ test('recentChanges: link added or removed and blockers finished in the last 24 
     withLog('XX-3', linkLog(h(120), 'This issue is blocked by RR-3')),
     { ...mk('XX-5', 'XX-5', { blockedBy: ['RR-7'] }), changelog: { histories: [linkLog(h(4), null, 'This issue is blocked by RR-6')] } }, // one link removed, another remains
     mk('XX-4', 'waits on a finished blocker', { blockedBy: ['DD-9'] }),
-    mk('RR-2', 'RR-2'), mk('RR-6', 'RR-6'), // the removed blockers were read, so their state is known
+    { ...mk('RR-2', 'RR-2'), changelog: { histories: [] } }, { ...mk('RR-6', 'RR-6'), changelog: { histories: [] } }, // the removed blockers were read, so their state is known
   ];
   const done = [{ key: 'DD-9', fields: { summary: 'd', resolutiondate: h(1), status: { statusCategory: { key: 'done' } } } }];
   const c = recentChanges(open, done, now);
