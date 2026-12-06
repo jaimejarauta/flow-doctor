@@ -42,6 +42,8 @@ The app is a Forge app with a `rovo:mcp` module, its actions, and a Jira project
 ### Bonus: Best app with Atlassian MCP
 The same read-only logic powers the Jira page and the assistant tools, so both give the same answer. `skill.md` is an open-source skill for other agents. It maps questions to tools and says what an agent must tell the user when data is missing or partial.
 
+On our 74-issue NOVA test project, the project-health answer is about 8 KB, while the issue and history data it is worked out from is about 53 KB, so the assistant reads the answer, not the raw data. Run `npm run bench` in `flow-doctor` to check; it is offline and counts only the fields Flow Doctor asks Jira for, so a plain Jira client would read more.
+
 ### How it differs
 Many tools draw blocker chains, and many forecast delivery. We join the two as a short to-do list rather than a dashboard: one blocker, its owner, and what clearing it moves.
 

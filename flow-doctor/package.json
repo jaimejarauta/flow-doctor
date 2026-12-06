@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "lint": "forge lint",
+    "bench": "node scripts/bench-mcp.mjs",
     "build": "node scripts/build-map.mjs"
   },
   "dependencies": {
