@@ -55,5 +55,5 @@ We mark that review as done in Jira.
 Ask again, and the score is 100. Nothing left to unblock.
 
 15
-00:01:17,333 --> 00:01:22,264
+00:01:20,333 --> 00:01:25,264
 Flow Doctor shows what to clear first today, in Jira or through your AI assistant.

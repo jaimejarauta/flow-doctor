@@ -3,7 +3,7 @@ scene, the real Flow health page first, the billing-migration chain cut to about
 no music (the rules ask for none that is copyrighted). tools/make_video.py re-checks every number."""
 VOICE, SPEED, TRIM = "af_heart", 0.95, True
 PAUSES = (0.6, 0.65, 0.7)  # seconds of silence before a scene's first sentence, between sentences, after its last one
-EXTRA = {"end": 3.0, "assistant": 4.5}  # the end card holds; the MCP clip plays out to its final answer; no other scene adds dead air
+EXTRA = {"end": 3.0, "assistant": 7.5}  # the end card holds; the MCP clip plays out to its final answer; no other scene adds dead air
 
 
 def same(*lines): return [(s, s) for s in lines]
