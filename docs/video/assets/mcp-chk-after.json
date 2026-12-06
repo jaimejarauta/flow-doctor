@@ -1,0 +1,39 @@
+{
+ "fetched": 2,
+ "openCount": 2,
+ "score": 100,
+ "scoreBreakdown": {
+  "stuck": 0,
+  "blocked": 0,
+  "duplicates": 0
+ },
+ "historyCoverage": {
+  "complete": 2,
+  "truncated": 0,
+  "missing": 0
+ },
+ "unknownAgeCount": 0,
+ "unverifiedBlockedCount": 0,
+ "unverifiedBlocked": [],
+ "today": [],
+ "blockedCount": 0,
+ "blockedTraced": 0,
+ "cycle": false,
+ "stuckCount": 0,
+ "stuckReturned": 0,
+ "stuckTruncated": false,
+ "stuck": [],
+ "backlogIdleCount": 0,
+ "backlogIdle": [],
+ "rootBlockers": [],
+ "suggestedLinks": [],
+ "suggestedLinksTotal": 0,
+ "restrictedBlockers": [],
+ "duplicates": [],
+ "duplicateCount": 0,
+ "duplicatesTruncated": false,
+ "traceTruncated": false,
+ "timedOut": false,
+ "rankingSubset": false,
+ "partial": false
+}

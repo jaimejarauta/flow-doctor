@@ -16,11 +16,11 @@ tools/record_jira.py, or a frame marked PLACEHOLDER when that file is missing.
 What is on screen and where it comes from:
  - the chain and "unblock today" card: the seed project (flow-doctor/fixtures/demo-issues.json) run through the app's own
    healthReport and traceBlockers at build time. The fixture has no owner names, so the name on the card is made up.
- - the score and the tool result: docs/video/assets/project-health-ft.json is the raw output of one real call of the deployed
-   app's project-health tool on the test site (made with an MCP client, read-only). The build replays that project (3 open
+ - the MCP scene: docs/video/assets/mcp-live.mp4, made by tools/mcp_demo/record.py from real calls of the deployed app's project-health
+   tool on test project CHK (raw answers mcp-chk-before.json / mcp-chk-after.json; between them CHK-2 is moved to Done, then back). It is a
+   terminal layout of those calls, not a screen capture. The build replays the same shape (3 open
    issues, 2 blocked by the third, which has no owner) through healthReport and fails if the score, the points lost, the
-   action or the freed issues differ from the capture. Its `why` text may differ: it is the deployed app's wording. The
-   screenshot shows the same project.
+   action or the freed issues differ from the capture. The Jira page screenshot is the same shape of project.
  - the "built on" scene: flow-doctor/manifest.yml. The build fails if the app gains a scope beyond read:jira-work,
    storage, a remote or external egress, or loses the project page or the MCP module.
 No logos, no third-party media, no music, voice only. Frames are HTML rendered by Chromium with CSS animations seeked to the frame
@@ -37,8 +37,8 @@ PAGE = ROOT / "tools" / f"video_{VER}.html"; FFMPEG = shutil.which("ffmpeg")
 W, H, FPS, SR = 1920, 1080, 30, 24000
 LEAD, GAP, TAIL = N.PAUSES
 MAX_SECONDS = 180  # our own cap (docs/VIDEO_SCRIPT.md); the rules allow just under 5:00
-REAL = ROOT / "docs" / "video" / "assets" / "project-health-ft.json"
-PROMPT = "Use the Flow Doctor project-health tool on project FT and print only the raw JSON result"  # what was asked in that call
+ASSETS = ROOT / "docs" / "video" / "assets"
+MCP = ASSETS / "mcp-live.mp4"  # the live MCP scene; the build checks its captions against the two raw answers beside it
 LABELS = {"D-4": ("Billing migration", "billing"), "D-5": ("New servers", "cluster"), "D-6": ("Security review", "security review")}  # short card title, word its real summary must contain
 OWNER = "Ana"
 NODE = r'''
@@ -77,9 +77,11 @@ def collect():
     lost = ft["scoreBreakdown"]
     assert (ft["score"], lost["blocked"], lost["stuck"], lost["duplicates"], ft["openCount"], ft["blockedCount"]) == (80, 20, 0, 0, 3, 2), ft
     assert ft["today"][0]["action"] == "Assign an owner to FT-3" and ft["today"][0]["unblocks"] == ["FT-1", "FT-2"], ft["today"]
-    page = PAGE.read_text(); real = json.loads(REAL.read_text()); rt = real["today"][0]
-    assert (real["score"], real["scoreBreakdown"]) == (ft["score"], lost), real  # the capture and the replay agree
-    assert (rt["issue"], rt["assignee"], rt["action"], rt["unblocks"]) == ("FT-3", "UNASSIGNED", ft["today"][0]["action"], ft["today"][0]["unblocks"]), rt
+    page = PAGE.read_text(); before = json.loads((ASSETS / "mcp-chk-before.json").read_text()); after = json.loads((ASSETS / "mcp-chk-after.json").read_text())
+    assert (before["score"], before["scoreBreakdown"]) == (ft["score"], lost), before  # the live capture and the replay agree
+    bt = before["today"][0]; assert (bt["issue"], bt["assignee"], bt["ownerLine"], bt["unblocks"]) == ("CHK-2", "UNASSIGNED", "Nobody owns it.", ["CHK-1", "CHK-3"]), bt
+    assert (after["score"], after["blockedCount"], after["today"]) == (100, 0, []), after  # the clip ends on 100 and "Nothing to unblock"
+    assert MCP.exists(), MCP
     said = set(re.findall(r"\d+", " ".join(cap for beats in NARR.values() for _, cap in beats)))
     assert said <= {"100", str(ft["score"]), str(lost["blocked"]), str(len(top["frees"])), str(ft["blockedCount"])}, said
     manifest = (ROOT / "flow-doctor" / "manifest.yml").read_text()
@@ -90,7 +92,7 @@ def collect():
     if SHOT.exists():
         w, h = struct.unpack(">II", SHOT.read_bytes()[16:24]); shot = {"src": SHOT.as_uri(), "w": w, "h": h, "sha": hashlib.sha1(SHOT.read_bytes()).hexdigest()}
     return {"chain": [{"key": k, "label": LABELS[k][0]} for k in walk], "top": {"owner": top["assignee"], "frees": len(top["frees"])},
-            "ft": {"score": ft["score"], "lost": lost["blocked"]}, "real": {**real, "prompt": PROMPT}, "shot": shot, "assets": assets}
+            "ft": {"score": ft["score"], "lost": lost["blocked"]}, "mcp": hashlib.sha1(MCP.read_bytes()).hexdigest(), "shot": shot, "assets": assets}
 
 
 def timeline():
@@ -124,7 +126,7 @@ def render(D, tl, stills):
     its pixels: its own <section>, the shared CSS and JS, the data (with the capture's hash), its timings and captions."""
     page = PAGE.read_text(); block = r'<section class="scene" id="(\w+)">.*?</section>'
     shared = re.sub(block, "", page, flags=re.S); sect = {m[1]: m[0] for m in re.finditer(block, page, re.S)}
-    seg = {n: CACHE / "scenes" / f"{VER}-{n}-{digest(shared, sect[n], D, sc['dur'], sc['beats'], W, H, FPS)}.mp4" for n, sc in tl.items()}
+    seg = {n: CACHE / "scenes" / f"{VER}-{n}-{digest(shared, sect[n], D, sc['dur'], sc['beats'], W, H, FPS, ZOOM)}.mp4" for n, sc in tl.items()}
     todo = [n for n in tl if stills or not seg[n].exists()]
     print("render:", ", ".join(todo) or "nothing, every scene is cached", flush=True)
     if not todo: return seg
@@ -134,7 +136,10 @@ def render(D, tl, stills):
         br = p.chromium.launch(); pg = br.new_page(viewport={"width": W, "height": H})
         pg.goto(PAGE.as_uri()); pg.evaluate("([d, t]) => init(d, t)", [D, tl])
         for name in todo:
-            sc = tl[name]; n = round(sc["dur"] * FPS); part = seg[name].with_suffix(".part")
+            sc = tl[name]
+            if name in VIDEO:
+                part = seg[name].with_suffix(".part"); render_video(name, sc, part, pg); part.replace(seg[name]); print("scene", name, f"{sc['start']:.1f}s +{sc['dur']:.1f}s", flush=True); continue
+            n = round(sc["dur"] * FPS); part = seg[name].with_suffix(".part")
             frames = sorted({min(n - 1, round((b["t1"] + 0.1) * FPS)) for b in sc["beats"]} | {n - 1}) if stills else range(n)
             enc = None if stills else subprocess.Popen([FFMPEG, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "png", "-i", "-",
                                                         "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-f", "mp4", str(part)], stdin=subprocess.PIPE)
@@ -146,6 +151,25 @@ def render(D, tl, stills):
             print("scene", name, f"{sc['start']:.1f}s +{sc['dur']:.1f}s", flush=True)
         br.close()
     return seg
+
+
+VIDEO = {"assistant": MCP}  # scenes that are a recorded clip: only the captions are drawn by the page, then ffmpeg lays them over the clip
+ZOOM = "crop=1560:877:0:0,scale=1920:1080"  # the terminal text sits top-left and is small: enlarge it, keeping the last line above the captions
+
+
+def render_video(name, sc, out, pg):
+    """Caption images from the page (transparent), laid over the clip by ffmpeg. The clip is sped up to fit the scene, or its last frame is held."""
+    pg.evaluate("() => { document.getElementById('stage').style.background = 'none'; document.body.style.background = 'none'; document.documentElement.style.background = 'none' }")
+    imgs, cmd, fx, last = [], [FFMPEG, "-y", "-loglevel", "error", "-i", str(VIDEO[name])], [], "v"
+    clipd = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(VIDEO[name])]))
+    speed = max(1.0, clipd / sc["dur"]); fx.append(f"[0:v]setpts=PTS/{speed:.5f},{ZOOM},tpad=stop_mode=clone:stop_duration=30,format=yuv420p[v0]"); last = "v0"
+    for i, b in enumerate(sc["beats"]):
+        pg.evaluate("([s, t]) => render(s, t)", [name, (b["t0"] + b["t1"]) / 2]); f = B / f"{name}_cap{i}.png"
+        pg.locator("#cap").screenshot(path=str(f), omit_background=True); box = pg.locator("#cap").bounding_box(); imgs += ["-i", str(f)]
+        t0, t1 = max(b["t0"] - .15, 0), b["t1"] + .25 if i == len(sc["beats"]) - 1 else sc["beats"][i + 1]["t0"] - .15
+        fx.append(f"[{last}][{i + 1}:v]overlay={box['x']:.1f}:{box['y']:.1f}:enable='between(t,{t0:.3f},{t1:.3f})'[v{i + 1}]"); last = f"v{i + 1}"
+    cmd += imgs + ["-filter_complex", ";".join(fx), "-map", f"[{last}]", "-t", f"{sc['dur']:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-f", "mp4", str(out)]
+    subprocess.run(cmd, check=True)
 
 
 def main():
