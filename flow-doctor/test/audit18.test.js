@@ -34,9 +34,12 @@ test('audit18 #1: two links removed while a third stays is one line, not two', (
 
 test('audit18 #1: a custom Done status reopened with no Resolution change is seen', () => {
   const t = mk('T-1', { blockedBy: ['BK-1'] });
-  const b = mk('BK-1', { fields: { statuscategorychangedate: hours(3) }, histories: [{ created: hours(3), items: [{ field: 'status', fromString: 'Accepted', toString: 'In Progress' }] }] });
-  const c = recentChanges([t, b], [], now);
+  const b = mk('BK-1', { fields: { statuscategorychangedate: hours(3) }, histories: [{ created: hours(3), items: [{ field: 'status', from: '10', fromString: 'Accepted', toString: 'In Progress' }] }] });
+  const c = recentChanges([t, b], [], now, 24, { statuses: [{ id: '10', name: 'Accepted', statusCategory: { key: 'done' } }] });
   assert.equal(c.becameBlocked.length, 1);
+  // Without the site's status list, "Accepted" cannot be placed: the change is unconfirmed, not a reopen (audit 19)
+  const u = recentChanges([t, b], [], now);
+  assert.deepEqual([u.becameBlocked.length, u.unverified.length], [0, 1]);
 });
 
 test('audit18 #2: an unreadable old blocker plus a new one is not "already blocked"', () => {

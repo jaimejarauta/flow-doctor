@@ -1,4 +1,5 @@
-import { historyComplete, BACKLOG_NAME } from './core.js';
+import { historyComplete, BACKLOG_NAME, categoryMap } from './core.js';
+export { categoryMap };
 // Flow analytics: cycle-time distribution, flow efficiency, aging WIP, Monte Carlo forecast.
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
@@ -8,18 +9,6 @@ const WAIT = /blocked|wait|hold|pending|review|queue|bloquead|espera|revisi[oó]
 // One rule for "not working on it": a waiting-type name or a backlog status. Used for efficiency, the bottleneck and the waiting flag; start detection uses BACKLOG alone.
 // Where Jira told us a status's category (every fetched issue carries its current one), the category wins over the name, so a custom or localized workflow is read correctly.
 // Keyed by status id (two statuses can share a name in different categories); a name key is kept only when every status with that name agrees.
-export const categoryMap = (issues) => {
-  const m = new Map(), bad = new Set();
-  for (const { fields: { status: st } } of issues) {
-    const c = st?.statusCategory?.key;
-    if (!st?.name || !c) continue;
-    if (st.id != null) m.set(`id:${st.id}`, c);
-    const k = `name:${st.name}`;
-    if (m.has(k) && m.get(k) !== c) bad.add(k); else m.set(k, c);
-  }
-  for (const k of bad) m.delete(k);
-  return m;
-};
 /** Category of a status from Jira: by id when the id is known, else by an unambiguous name. undefined = not told. */
 const catOf = (cats, name, id) => (id != null && cats?.has(`id:${id}`) ? cats.get(`id:${id}`) : cats?.get(`name:${name}`));
 const isBacklog = (name, cats, id) => { const c = catOf(cats, name, id); return c ? c === 'new' : BACKLOG.test(name ?? ''); };
@@ -163,16 +152,19 @@ export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = D
  * Estimate of how much clearing one blocker moves the 85% finish date, in days. null when it cannot be told.
  * Same seeded draws for both runs. Without the fix, the `freed` issues join the work queue only after `holdDays`; with it, they join now.
  * The team can only finish what is workable, so when it has plenty of other work the date does not move.
+ * `blockerInBacklog`: the blocker is one of the `remaining` open issues. It is never queued work: it finishes at the hold (waiting run) or now (clear-now run),
+ * and that finish is what frees the others. A blocker from another project is not in `remaining` at all.
  */
-export function unblockImpact(weekly, remaining, freed, holdDays, { trials = 2000, seed = 42, maxWeeks = 104 } = {}) {
+export function unblockImpact(weekly, remaining, freed, holdDays, { trials = 2000, seed = 42, maxWeeks = 104, blockerInBacklog = false } = {}) {
   // A blocker stuck under a week gives no honest estimate: the model counts whole weeks, and rounding up would invent savings.
-  if (!weekly.some((x) => x > 0) || !(remaining > 0) || !(freed > 0) || holdDays == null || holdDays < 7) return null;
+  const work = remaining - (blockerInBacklog ? 1 : 0);
+  if (!weekly.some((x) => x > 0) || !(work > 0) || !(freed > 0) || freed > work || holdDays == null || holdDays < 7) return null;
   const holdWeeks = Math.floor(holdDays / 7);
   const p85 = (hold) => {
     const res = [];
     for (let t = 0; t < trials; t++) {
       const rnd = mulberry32(seed + t);
-      let left = remaining, ready = remaining - freed, held = freed, w = 0;
+      let left = work, ready = work - freed, held = freed, w = 0;
       while (left > 0 && w < maxWeeks) {
         if (w >= hold) { ready += held; held = 0; }
         const done = Math.min(weekly[Math.floor(rnd() * weekly.length)], ready);

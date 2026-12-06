@@ -210,7 +210,7 @@ const Metrics = ({ f }) => (f.sample ? (
     <Heading size="medium">How long work takes</Heading>
     <Inline space="space.150" shouldWrap>
       <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
-      <Stat label="Flow efficiency" value={`${f.flowEfficiencyPct}%`} hint="time not spent waiting" />
+      <Stat label="Flow efficiency, estimated" value={`${f.flowEfficiencyPct}%`} hint="from status names: time not in a waiting status" />
       <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart + f.excludedNoCompletion ? `${f.excludedUnknownStart + f.excludedNoCompletion} skipped: start or finish unknown` : 'finished, last 12 weeks'} />
     </Inline>
     <Table
@@ -221,7 +221,8 @@ const Metrics = ({ f }) => (f.sample ? (
         { content: <Text>{s.pct}%</Text> },
       ])}
     />
-    <Text>Counted as waiting: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira (also the common Spanish words, such as pendiente or por hacer).</Text>
+    <Text>Flow efficiency is an estimate from status names, not measured working time. {f.waitingStatuses?.length ? `Counted as waiting here: ${f.waitingStatuses.join(', ')}.` : 'No status here was counted as waiting.'} Every other status counts as work, even when people are waiting in it (an approval step, say), and time in a review status counts as waiting even while someone reviews.</Text>
+    <Text>The waiting rule: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira (also the common Spanish words, such as pendiente or por hacer).</Text>
     {f.unclassifiedStatuses?.length > 0 && <Text>We could not tell whether {f.unclassifiedStatuses.join(', ')} {f.unclassifiedStatuses.length === 1 ? 'is' : 'are'} waiting or work, so {f.unclassifiedStatuses.length === 1 ? 'it counts' : 'they count'} as work. Efficiency and cycle times may be too high{f.partial?.statusesUnread ? ' because the status list could not be read' : ''}.</Text>}
   </Stack>
 ) : <NoHistory />);
@@ -304,7 +305,7 @@ const App = () => {
               <Duplicates rows={h.duplicates} total={h.duplicateCount} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <Text>To see the blocker web, open Apps, then Blocker map. It shows up to 150 issues and says when it is cut.</Text>
-              <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history counts toward stuck.{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
+              <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history of started work counts toward stuck.{h.backlogIdleCount > 0 && ` ${plural(h.backlogIdleCount, 'unstarted issue')} in To Do ${h.backlogIdleCount === 1 ? 'has' : 'have'} waited past the threshold: worth a backlog review, not counted as stuck.`}{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
             </Stack>
           )}</Loaded>
         </TabPanel>
