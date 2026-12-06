@@ -72,7 +72,7 @@ const NothingToUnblock = ({ h }) => {
   const hidden = h.unverifiedBlockedCount > 0
     ? `${plural(h.unverifiedBlockedCount, 'issue')} ${h.unverifiedBlockedCount === 1 ? 'waits' : 'wait'} on blockers you can't see or that we could not look up. We name no action for ${h.unverifiedBlockedCount === 1 ? 'it' : 'them'}.`
     : '';
-  if (!h.blockedCount && hidden) return <EmptyState header="Blocked by issues you can't see" description={hidden} />;
+  if (!h.blockedCount && hidden) return <EmptyState header="Blockers we could not check" description={hidden} />;
   if (!h.blockedCount && h.partial) return <EmptyState header="Nothing found in the part we read" description={`We read ${plural(h.fetched, 'open issue')} before the search stopped. Others may be blocked.`} />;
   if (!h.blockedCount && h.unknownAgeCount > 0) return <EmptyState header="Nothing to unblock in what we could read" description={`No open issue is blocked, and none we could date is idle past the threshold. ${plural(h.unknownAgeCount, 'issue')} ${h.unknownAgeCount === 1 ? 'has' : 'have'} no complete status history, so ${h.unknownAgeCount === 1 ? 'its' : 'their'} idle time is unknown.`} />;
   if (!h.blockedCount) return <EmptyState header="Nothing to unblock" description="No open issue is blocked or idle past the threshold." />;
@@ -140,7 +140,7 @@ const RootBlockers = ({ roots, hidden, cut }) => (
     <Heading size="medium">Root blockers, biggest first</Heading>
     {roots.length ? (
       <Table
-        head={['Blocker', 'Owner', 'In status', 'Frees', 'Waiting behind it', 'Issue-days lost']}
+        head={['Blocker', 'Owner', 'In status', 'Frees', 'Waiting behind it', 'Link age (issue-days)']}
         rows={roots.map((r) => [
           issueCell(r.key, r.summary),
           { content: <Owner name={r.assignee} /> },

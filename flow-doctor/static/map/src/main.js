@@ -122,7 +122,7 @@ function draw(project, data, app) {
   };
   for (const n of g.nodes) {
     const p = pos.get(n.key), r = size.get(n.key);
-    const grp = s('g', { class: `node n-${n.state}`, tabindex: '0', role: 'link', 'aria-label': `${n.key} ${STATE[n.state]}${n.freed ? `, ${freesText(n)}` : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
+    const grp = s('g', { class: `node n-${n.state}`, tabindex: '0', role: n.summary ? 'link' : 'img', 'aria-label': `${n.key} ${STATE[n.state]}${n.freed ? `, ${freesText(n)}` : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
     glyph(grp, n.state, r, n.loop);
     if (n.top) s('circle', { r: r + 9, class: 'ring' }, grp);
     if (g.nodes.length <= 40 || n.state === 'root' || n.loop || n.top) { // big maps label only the issues that matter

@@ -26,11 +26,13 @@ test('audit15 #5: a link added to an already finished blocker is not an unblock'
   assert.equal(recentChanges([pre], [d], now).becameUnblocked.length, 1);
 });
 
-test('audit15 #5: removing a link to a finished blocker is not an unblock', () => {
+test('audit15 #5: a blocker finished in the window and its link removed later is one unblock (audit 18)', () => {
   const d = mk('BK-1', { done: true, fields: { statuscategorychangedate: hours(8) } });
   const t = mk('T-1', { histories: [unlinkEv(3, 'BK-1')] }); // removed 3 h ago, blocker finished 8 h ago
   const c = recentChanges([t], [d], now);
-  assert.deepEqual([c.becameUnblocked, c.stillBlocked], [[], []]);
+  assert.deepEqual([c.becameUnblocked.length, c.stillBlocked.length], [1, 0]);
+  const old = mk('BK-0', { done: true, fields: { statuscategorychangedate: hours(60) } }); // finished long before the window: removing its link frees nothing new
+  assert.deepEqual(recentChanges([mk('T-0', { histories: [unlinkEv(3, 'BK-0')] })], [old], now).becameUnblocked, []);
   const open = mk('BK-2');
   const t2 = mk('T-2', { histories: [unlinkEv(3, 'BK-2')] });
   assert.equal(recentChanges([t2, open], [], now).becameUnblocked.length, 1); // an open blocker's link removed is still a real unblock

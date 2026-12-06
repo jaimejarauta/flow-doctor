@@ -2,7 +2,7 @@
 
 **Project name:** Flow Doctor
 
-**Tagline:** Flow Doctor finds the blocker to clear first, such as a security review that holds up two issues, and names who to ask.
+**Tagline:** Flow Doctor finds the blocker to clear first and names who to ask.
 
 **Category:** Apps for Software Teams (issue triage)
 

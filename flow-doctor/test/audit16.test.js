@@ -19,13 +19,13 @@ const linkEv = (h, to) => ({ created: hours(h), items: [{ field: 'Link', toStrin
 const unlinkEv = (h, from) => ({ created: hours(h), items: [{ field: 'Link', fromString: `This issue is blocked by ${from}` }] });
 
 // ---- #1 stand-up changes ----
-test('audit16 #1: removing a link to a finished blocker of another project is not an unblock', async () => {
+test('audit16 #1: removing a link to a blocker of another project that finished in the window is one unblock (audit 18)', async () => {
   const t = mk('T-1', { histories: [unlinkEv(3, 'OT-1')] });
   const finished = mk('OT-1', { done: true, fields: { statuscategorychangedate: hours(8) } });
   const asked = [];
   const cross = await crossProjectDone([t], [], async (k) => { asked.push(k); return finished; }, { now });
   assert.deepEqual(asked, ['OT-1']); // the removed link's blocker is looked up even though no link points at it any more
-  assert.deepEqual(recentChanges([t], cross.issues, now).becameUnblocked, []);
+  assert.equal(recentChanges([t], cross.issues, now).becameUnblocked.length, 1);
   // when the blocker could not be read, the removal is not proven to have unblocked anything
   assert.deepEqual(recentChanges([t], [], now).becameUnblocked, []);
 });
