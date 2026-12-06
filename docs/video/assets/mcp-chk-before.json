@@ -1,0 +1,88 @@
+{
+ "fetched": 3,
+ "openCount": 3,
+ "score": 80,
+ "scoreBreakdown": {
+  "stuck": 0,
+  "blocked": 20,
+  "duplicates": 0
+ },
+ "historyCoverage": {
+  "complete": 3,
+  "truncated": 0,
+  "missing": 0
+ },
+ "unknownAgeCount": 0,
+ "unverifiedBlockedCount": 0,
+ "unverifiedBlocked": [],
+ "today": [
+  {
+   "issue": "CHK-2",
+   "summary": "Approve the security review",
+   "assignee": "UNASSIGNED",
+   "action": "Assign an owner to CHK-2",
+   "alsoNeeded": [],
+   "ownerLine": "Nobody owns it.",
+   "line": "Fix CHK-2 today. It frees 2 issues. Nobody owns it.",
+   "why": "Clearing it frees CHK-1, CHK-3. Backlog for 0d.",
+   "issueDaysWaiting": 0,
+   "deliveryImpactCaveat": "No date estimate: this blocker has not been stuck for a week yet.",
+   "unblocks": [
+    "CHK-1",
+    "CHK-3"
+   ],
+   "jointFrees": [],
+   "issueDaysKnown": 2,
+   "issueDaysTotal": 2,
+   "downstream": [
+    "CHK-1",
+    "CHK-3"
+   ],
+   "waitingOnHidden": []
+  }
+ ],
+ "blockedCount": 2,
+ "blockedTraced": 2,
+ "cycle": false,
+ "stuckCount": 0,
+ "stuckReturned": 0,
+ "stuckTruncated": false,
+ "stuck": [],
+ "backlogIdleCount": 0,
+ "backlogIdle": [],
+ "rootBlockers": [
+  {
+   "key": "CHK-2",
+   "summary": "Approve the security review",
+   "status": "Backlog",
+   "assignee": "UNASSIGNED",
+   "idleDays": 0,
+   "blocks": [
+    "CHK-1",
+    "CHK-3"
+   ],
+   "frees": [
+    "CHK-1",
+    "CHK-3"
+   ],
+   "hidden": [],
+   "issueDaysWaiting": 0,
+   "issueDaysKnown": 2,
+   "together": [],
+   "groupFrees": [],
+   "groupTickets": [],
+   "round": 0,
+   "deliveryImpactCaveat": "No date estimate: this blocker has not been stuck for a week yet."
+  }
+ ],
+ "suggestedLinks": [],
+ "suggestedLinksTotal": 0,
+ "restrictedBlockers": [],
+ "duplicates": [],
+ "duplicateCount": 0,
+ "duplicatesTruncated": false,
+ "traceTruncated": false,
+ "timedOut": false,
+ "rankingSubset": false,
+ "partial": false
+}

@@ -74,7 +74,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 ## Third party / AI tools statement
 - Third party: four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit's dependency tree (`@forge/react`) and is not a direct dependency. The Blocker map page is bundled from source and includes parts of lodash and tslib (licence texts in `flow-doctor/static/map/dist/THIRD_PARTY_NOTICES.txt`). No other runtime dependencies. No external services or LLM calls at runtime.
 - AI tools: AI coding assistants helped write the code and docs under our direction. The demo video voice is generated locally with the Kokoro-82M text-to-speech model (voice `af_heart`). No API keys are needed or committed.
-- Example data: the billing-migration chain in the video is an example from seed data. The `project-health` result in the video is real: raw output of the deployed app on our test project, trimmed to the fields shown. The Jira page in the video is a screenshot of the same project, not a screen recording.
+- Example data: the billing-migration chain in the video is an example from seed data. The MCP scene is a terminal layout of real, live calls to the deployed app on a test project (CHK): ask, the app names the blocker, the blocker is moved to Done in Jira, ask again. It is not a screen capture. The Jira page in the video is a screenshot of the test site, not a screen recording.
 - Data: Flow Doctor stores no Jira data; the app has no external egress. An MCP client you connect receives the tool results you request and applies its own policy (PRIVACY.md).
 
 ## Screenshots to upload

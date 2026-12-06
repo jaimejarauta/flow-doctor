@@ -4,6 +4,6 @@ Say the billing migration is late, and Jira shows it as blocked. It waits on new
 
 Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud. It reads your Jira data, never changes it, and stores nothing. The same logic also serves AI assistants through M C P: a standard way for them to use tools.
 
-So an AI assistant can ask the same question. This is the real result of the project-health tool, on the same test project: the score, and one action for today.
+So an AI assistant can ask the same question. Here it calls the live app on a test project. The app names the blocker, the security review, and says nobody owns it. We mark that review as done in Jira. Ask again, and the score is a hundred. Nothing left to unblock.
 
 Flow Doctor shows what to clear first today, in Jira or through your AI assistant.
