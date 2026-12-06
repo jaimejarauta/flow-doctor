@@ -61,19 +61,19 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
 2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
-4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; score 80 / 100. The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to 0 and the score to 100.
+4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to 0 and the score to 100.
    Blocker map check: open **Blocker map** from the Apps menu in Jira's top bar and choose KEY. The headline reads "Clear KEY-2 first. It frees 2 issues." and KEY-2 is the ringed square. Hover it and KEY-1 and KEY-3 light up.
 5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview).
    1. A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool.
    2. Each user opens Flow health once, so they have an app consent entry (id.atlassian.com/manage-profile/apps). Without it, client calls can fail.
    3. Connect Rovo Studio or an MCP client with the command and endpoint in the README's agent setup. Authorize in the browser and pick the same site.
    4. Ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
-6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blocked by issues you can't see". Forecasts need Done issues from the last 84 days.
+6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blockers we could not check". Forecasts need Done issues from the last 84 days.
 
 ## Third party / AI tools statement
 - Third party: four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit's dependency tree (`@forge/react`) and is not a direct dependency. No other runtime dependencies. No external services or LLM calls at runtime.
 - AI tools: AI coding assistants helped write the code and docs under our direction. The demo video voice is generated locally with the Kokoro-82M text-to-speech model (voice `af_heart`). No API keys are needed or committed.
-- Example data: the billing-migration chain in the video is an example from seed data with a made-up owner. The `project-health` result in the video is real: raw output of the deployed app on our test project, trimmed to the fields shown. The Jira page in the video is a screenshot of the same project, not a screen recording.
+- Example data: the billing-migration chain in the video is an example from seed data. The `project-health` result in the video is real: raw output of the deployed app on our test project, trimmed to the fields shown. The Jira page in the video is a screenshot of the same project, not a screen recording.
 - Data: Flow Doctor stores no Jira data; the app has no external egress. An MCP client you connect receives the tool results you request and applies its own policy (PRIVACY.md).
 
 ## Screenshots to upload

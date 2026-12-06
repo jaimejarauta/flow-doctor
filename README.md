@@ -69,7 +69,7 @@ Create a project (any key; we write `KEY`) and three issues. Link them with Jira
 
 Leave the assignee empty. Open **Flow health** with the default threshold of 7 days. You should see:
 
-- One action under Unblock today: "Assign an owner to KEY-2". Clearing it frees KEY-1 and KEY-3. If Jira auto-assigns issues, the action reads "Ask <name> to clear KEY-2" instead.
+- One action, headed "Clear KEY-2 first", with the line "Nobody owns it." Clearing it frees KEY-1 and KEY-3. If Jira auto-assigns issues, the line names the assignee instead ("<name> owns it.").
 - KEY-2 as the root blocker, freeing KEY-1 and KEY-3.
 - A score of 80 out of 100: 100, minus 20 for blocked work. Nothing is stuck yet because the issues are new.
 - "No usable cycle-time sample yet" on the Flow and forecast tab. That is correct for a new project.
@@ -83,7 +83,7 @@ The `project-health` tool on the same project returns the same action in `today`
 | Nothing to unblock | No open issue is blocked or idle past the threshold, and none waits on a hidden blocker. |
 | Blockers we could not check | Some issues wait on blockers that permissions hide, or that could not be looked up in time. No action is named for them, and they are not counted as blocked. |
 | No single blocker to clear | Issues are blocked but no root blocker was found. They wait on each other in a loop (break one link), or their blockers are hidden or were not reached. |
-| History: N complete, N truncated, N missing | Only complete history counts toward stuck. Truncated history gives an upper-bound age. Missing history gives none. All three still count as open. |
+| Status history is complete for N, cut short for N and missing for N | Only complete history counts toward stuck. Truncated history gives an upper-bound age. Missing history gives none. All three still count as open. |
 | No usable cycle-time sample yet | No finished issue has a history that shows work starting. The forecast needs only completion dates, so it can still appear. |
 | Forecast error text | Shown as returned: no completed issues, under one full week of history, or an open backlog too large to fetch. |
 
@@ -91,10 +91,10 @@ A new project has no history beyond creation, so stuck counts and forecasts stay
 
 ## How it works
 
-- `src/core.js` is pure logic with no Forge imports: issue age from the changelog, a cycle-safe walk over "is blocked by" links, word-overlap similarity and the score. It is tested offline.
-- `src/flow.js` rebuilds each issue's status timeline from its changelog. From that it computes cycle time, flow efficiency, aging and a seeded Monte Carlo forecast.
-- `src/service.js` is the Jira REST glue. Every call runs as the signed-in user, so Jira permissions apply. Keys are validated before they reach JQL.
-- `skill.md` tells other agents which tool to call and what to say about missing data.
+- `flow-doctor/src/core.js` is pure logic with no Forge imports: issue age from the changelog, a cycle-safe walk over "is blocked by" links, word-overlap similarity and the score. It is tested offline.
+- `flow-doctor/src/flow.js` rebuilds each issue's status timeline from its changelog. From that it computes cycle time, flow efficiency, aging and a seeded Monte Carlo forecast.
+- `flow-doctor/src/service.js` is the Jira REST glue. Every call runs as the signed-in user, so Jira permissions apply. Keys are validated before they reach JQL.
+- `flow-doctor/skill.md` tells other agents which tool to call and what to say about missing data.
 
 The tools compute the blocker graph and the ranking inside the function. The model gets a short answer, not raw issues. Root blockers are ranked by issues freed (counted over every fetched issue), then by issues further down the chain, then by issue-days of link age, then by confirmed idle time. When a ticket needs several blockers cleared together, they are grouped by what a group frees: the group that frees the most tickets goes first, and each card shows what every ticket still waits on. The top one carries its owner, so "what first?" has one name and one issue key as the answer.
 
@@ -115,10 +115,10 @@ How flow metrics are computed:
 - When the search for finished issues is cut, the forecast carries `estimated: true` and the small-sample warning. It then uses only the most recent weeks and can look too optimistic.
 - Capped lists return `total`, `returned` and `truncated`, and the panel shows "N of M".
 - `project-health` follows the chains of up to 10 blocked issues with its request budget, starting behind the blockers that free the most. Chains already fetched cost nothing. When some chain is not followed to the end, `rankingSubset` is true and the panel says so.
-- Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Other custom types, such as "depends on", are not detected.
+- Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Changelog lines (link age, 24-hour changes) are read in English or in the inward label the issue's own links carry, so a renamed label works while any link of that type still exists. Other custom types, such as "depends on", are not detected.
 - Ages come in three kinds. Complete history gives a confirmed age, used for the stuck list and the score. An empty history counts from creation. Truncated history gives only an upper bound, listed apart as `possiblyStuck` with `maxDays`. Missing history gives no age (`null`). The last two are left out of cycle statistics and still count as open. `historyCoverage` shows the split.
 - A blocker is read from the fetched issue first, then from the status in the link. Unknown blockers are looked up, at most 30, five at a time. A blocker the user cannot see, or that was not looked up, is reported as unverified. It is not counted as blocking, and its dependent is never offered as an issue with no open blocker.
-- Searching and lookups stop after 18 seconds, and the result comes back with `partial: true`. Jira cuts a call off at 25 seconds.
+- Searching and lookups stop after 18 seconds (a single `trace-blockers` call after 15), and the result comes back with `partial: true`. Jira cuts a call off at 25 seconds.
 - A reopened issue's cycle time leaves out the time it sat Done. Done statuses are matched by name (Done, Closed, Resolved, Completed, Released, Cancelled, Won't do, Rejected) plus the issue's own Done status. A custom name for an earlier Done spell is not recognised. An issue created straight in Done has no work start and is excluded.
 - Duplicate detection compares words, not meaning. A person confirms.
 - `rovo:mcp` is in preview. Each site needs an admin to turn the tools on.
@@ -132,7 +132,7 @@ Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24, the late
 `forge lint` passes ("No issues found") but does not check the manifest against the schema. The schema bundled with the CLI (`@forge/manifest` 13.9.1) does not know `app.rovo`, so a schema check fails until a CLI release catches up. The `next` and `experimental` releases do not know it either. Check it yourself:
 
 ```
-node scripts/check-manifest.mjs
+cd flow-doctor && node scripts/check-manifest.mjs
 /app has an unknown property: rovo
 manifest does not validate against this CLI schema
 ```

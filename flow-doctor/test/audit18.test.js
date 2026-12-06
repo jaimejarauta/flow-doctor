@@ -85,3 +85,39 @@ test('audit18 minor: two statuses with the same name keep separate rows', () => 
   const r = flowReport([done], [], { now, statuses: [st('0', 'To Do', 'new'), st('1', 'Review', 'indeterminate'), st('2', 'Review', 'indeterminate'), st('3', 'Done', 'done')] });
   assert.equal(r.byStatus.filter((x) => x.status === 'Review').length, 2);
 });
+
+test('audit19: a blocker that started work and moved on inside the window is not "reopened"', () => {
+  const t = mk('T-1', { blockedBy: ['BK-1'] });
+  const ev = (h, f, to) => ({ created: hours(h), items: [{ field: 'status', fromString: f, toString: to }] });
+  const b = mk('BK-1', { fields: { statuscategorychangedate: hours(5) }, histories: [ev(5, 'Product Backlog', 'In Progress'), ev(2, 'In Progress', 'In Review')] });
+  const c = recentChanges([t, b], [], now);
+  assert.doesNotMatch(JSON.stringify(c), /reopened/);
+});
+
+test('audit19: open issues are searched with statuscategorychangedate, so a custom-Done reopen can be seen', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../src/service.js', import.meta.url), 'utf8').match(/const FIELDS = '([^']*)'/)[1], /statuscategorychangedate/);
+});
+
+test('audit19: finish, unlink, then a new blocker is "briefly unblocked", not "stayed blocked"', () => {
+  const t = mk('T-1', { blockedBy: ['BK-2'], histories: [unlinkEv(5, 'BK-1'), linkEv(1, 'BK-2')] });
+  const c = recentChanges([t, mk('BK-2')], [mk('BK-1', { done: true, fields: { statuscategorychangedate: hours(8), resolutiondate: hours(8) } })], now);
+  assert.match(JSON.stringify(c.stillBlocked), /briefly unblocked/);
+});
+
+test('audit19: finish plus a new blocker does not say "still waits on" the same issue twice', () => {
+  const t = mk('T-1', { blockedBy: ['BK-1', 'BK-2'], histories: [linkEv(0.5, 'BK-2')] });
+  const c = recentChanges([t, mk('BK-2')], [mk('BK-1', { done: true, fields: { statuscategorychangedate: hours(8), resolutiondate: hours(8) } })], now);
+  const r = c.stillBlocked[0].reason;
+  assert.doesNotMatch(r, /now also waits on BK-2, but it still waits on BK-2/);
+});
+
+test('audit19: a renamed or Spanish inward label is read from the changelog; other link kinds are ignored', () => {
+  const sp = { created: hours(2), items: [{ field: 'Link', toString: 'Esta incidencia es bloqueada por BK-1' }] };
+  const rel = { created: hours(2), items: [{ field: 'Link', toString: 'This issue relates to BK-9' }] };
+  const t = mk('T-1', { blockedBy: ['BK-1'], histories: [sp, rel] });
+  t.fields.issuelinks[0].type = { name: 'Blocks', inward: 'es bloqueada por' };
+  const c = recentChanges([t, mk('BK-1')], [], now);
+  assert.equal(c.becameBlocked.length, 1);
+  assert.doesNotMatch(JSON.stringify(c), /BK-9|undefined|null/);
+});

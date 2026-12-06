@@ -10,12 +10,12 @@ Beats (time, scene, what is on screen):
 - 0:54 assistant: the real `project-health` result (docs/video/assets/project-health-ft.json, trimmed), large. The test site is in Spanish, and the slide says "Por hacer" means "To Do".
 - 1:06 end card: what to clear first, repo.
 
-What the footage is: the Jira page is `docs/video/assets/flow-health-ft.png`, a real screenshot of the deployed app on the test site, moved and zoomed by the build; it is not a screen recording. The tool result is the saved JSON of one real call, not a live client session. The video does not show the tool being called, or Jira changing after a blocker is cleared. A live clip for that is the owner's optional step 3 in OWNER_STEPS.md.
+What the footage is: the Jira page is `docs/video/assets/flow-health-ft.png`, a real screenshot of the deployed app on the test site, moved and zoomed by the build; it is not a screen recording. The tool result is the saved JSON of one real call, not a live client session. The video does not show the tool being called, or Jira changing after a blocker is cleared. A live clip for that would need a fresh recording.
 
 ## Rebuild (the one current recipe)
 From the repo root:
 ```
-/usr/bin/lockf -k /tmp/mac-model.lock uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v4
+uv run --python 3.12 --with kokoro --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v4
 uv run --with playwright python tools/make_video.py v4
 ```
 The script lives in `tools/narration_v4.py`, the scenes in `tools/video_v4.html`, the build in `tools/make_video.py` (its docstring says where every number on screen comes from). `tools/login_profile.py` and `tools/record_jira.py` can take a fresh Jira capture after a one-time manual login. Older cuts (v1 to v3) are kept only as scripts.

@@ -666,3 +666,17 @@ test('standupBrief: a loop is mentioned and never reads as "nothing needs unbloc
   assert.ok(!lines.some((l) => /^Nothing needs unblocking/.test(l)));
   assert.ok(lines.includes('Some issues wait on each other in a loop. A person has to break one link.'));
 });
+
+test('audit19: an independent second root blocker is not called dependent on earlier actions', async () => {
+  const db = {
+    'P-1': mk('P-1', 'release a', { blockedBy: ['P-9'], changed: '2026-11-29T00:00:00Z' }),
+    'P-2': mk('P-2', 'release b', { blockedBy: ['P-9'], changed: '2026-11-29T00:00:00Z' }),
+    'P-3': mk('P-3', 'release c', { blockedBy: ['P-8'], changed: '2026-11-29T00:00:00Z' }),
+    'P-8': mk('P-8', 'vendor sandbox', { changed: '2026-11-11T00:00:00Z', assignee: { displayName: 'Ana' } }),
+    'P-9': mk('P-9', 'security review', { changed: '2026-11-11T00:00:00Z' }),
+  };
+  const h = await healthReport(Object.values(db), async (k) => db[k], { now });
+  assert.ok(!/earlier actions/.test(h.today[1].why + h.today[1].line));
+  assert.match(h.today[1].why, /^Clearing it frees P-3/);
+  assert.ok(!/depends on other actions/.test(h.today[1].deliveryImpactCaveat));
+});

@@ -77,9 +77,11 @@ const blockerDetail = (issue, now) => ({
 });
 const adfText = (n) => (typeof n === 'string' ? n : n?.text ?? (n?.content ?? []).map(adfText).join(' '));
 const KEY = /\b[A-Z][A-Z0-9_]+-\d+\b/g;
-const BLOCKED_BY = /blocked by\s+([A-Z][A-Z0-9_]+-\d+)/i;
 const str = (v) => (typeof v === 'string' ? v : null); // a missing `toString` is Object's method, not text
-const linkItems = (i) => (i.changelog?.histories ?? []).flatMap((h) => (h.items ?? []).filter((x) => x.field === 'Link').map((x) => ({ at: Date.parse(h.created), added: str(x.toString)?.match(BLOCKED_BY)?.[1], removed: str(x.toString) ? null : str(x.fromString)?.match(BLOCKED_BY)?.[1] })));
+// The inward label of the issue's own block links ("es bloqueada por", a renamed one) is read from the link itself, so a changelog line in that wording is recognised too.
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const blockedBy = (i) => new RegExp(`(?:blocked by${links(i).map((l) => l.type?.inward).filter(Boolean).map((t) => `|${esc(t)}`).join('')})\\s+([A-Z][A-Z0-9_]+-\\d+)`, 'i');
+const linkItems = (i) => { const re = blockedBy(i); return (i.changelog?.histories ?? []).flatMap((h) => (h.items ?? []).filter((x) => x.field === 'Link').map((x) => ({ at: Date.parse(h.created), added: str(x.toString)?.match(re)?.[1], removed: str(x.toString) ? null : str(x.fromString)?.match(re)?.[1] })).filter((l) => l.added || l.removed)); }; // other link kinds (relates to, blocks) are not blocker events
 
 /** Start of the latest unbroken stretch in which `x` was blocked by `key`, from changelog link events. null = unknown: no add event, or the last event removed the link. */
 function blockedSince(x, key) {
@@ -136,7 +138,7 @@ export function suggestedLinks(open) {
 
 // Completion time as the forecast reads it: the status-category change first, then the Resolution date.
 const doneAt = (d) => [d.fields.statuscategorychangedate, d.fields.resolutiondate].map((x) => Date.parse(x)).find((x) => !Number.isNaN(x)) ?? null;
-export const BACKLOG_NAME = /^(backlog|to ?do|por hacer|pendiente|a hacer|abierto|nuevo|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i; // statuses before work starts
+export const BACKLOG_NAME = /^((product )?backlog|to ?do|por hacer|pendiente|a hacer|abierto|nuevo|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i; // statuses before work starts
 const DONE_NAME = /^(done|closed|resolved|completed?|released|hecho|cerrad[oa]|resuelt[oa]|finalizad[oa])$/i; // a status an issue is reopened from (by name: the changelog has no categories)
 
 /** Done blockers from other projects that the finished-issue search of the selected project cannot see. Looked up one by one (bounded) so their finish time is known. */
@@ -161,8 +163,9 @@ export async function crossProjectDone(open, done, getBlocker, { deadline = Infi
 // Reopened in the window: it left a done-named status, or its Resolution was cleared (that second signal also covers a custom Done name).
 const reopenedIn = (c, since) => {
   // A custom Done name leaves no other trace when the Resolution is not cleared: the category changed inside the window, the issue is in progress now, and the status it left was not a backlog one.
-  const catMoved = Date.parse(c.fields.statuscategorychangedate) >= since && c.fields.status?.statusCategory?.key === 'indeterminate';
-  return (c.changelog?.histories ?? []).some((h) => Date.parse(h.created) >= since && h.items?.some((x) => (x.field === 'status' && (DONE_NAME.test(str(x.fromString) ?? '') || (catMoved && str(x.fromString) && !BACKLOG_NAME.test(x.fromString)))) || (x.field === 'resolution' && str(x.fromString) && !str(x.toString))));
+  // Only the transition that made that category change counts (same moment), not a later move between in-progress statuses.
+  const catAt = Date.parse(c.fields.statuscategorychangedate), catMoved = catAt >= since && c.fields.status?.statusCategory?.key === 'indeterminate';
+  return (c.changelog?.histories ?? []).some((h) => Date.parse(h.created) >= since && h.items?.some((x) => (x.field === 'status' && (DONE_NAME.test(str(x.fromString) ?? '') || (catMoved && Math.abs(Date.parse(h.created) - catAt) <= 60000 && str(x.fromString) && !BACKLOG_NAME.test(x.fromString)))) || (x.field === 'resolution' && str(x.fromString) && !str(x.toString))));
 };
 
 /**
@@ -192,7 +195,7 @@ export function recentChanges(open, done, now = Date.now(), hours = 24) {
       const stateBefore = stateNow === 'unknown' || stateNow === 'unresolved' ? 'unknown'
         : stateNow === 'open' ? (reopened ? 'done' : c && !historyComplete(c) ? 'unknown' : 'open')
         : t == null ? 'unknown' : t >= since ? 'open' : 'done';
-      info.set(k, { linkedNow, linkedBefore, stateNow, stateBefore, reopened, finished: stateNow === 'done' && stateBefore === 'open' });
+      info.set(k, { fin, linkedNow, linkedBefore, stateNow, stateBefore, reopened, finished: stateNow === 'done' && stateBefore === 'open' });
     }
     const pick = (f) => [...info].filter(([, v]) => f(v)).map(([k]) => k);
     const standingBefore = (v) => v.linkedBefore && v.stateBefore !== 'done', standingNow = (v) => v.linkedNow && v.stateNow !== 'done';
@@ -218,12 +221,13 @@ export function recentChanges(open, done, now = Date.now(), hours = 24) {
       continue;
     }
     if (before.length === now_.length && before.every((k) => now_.includes(k))) continue; // the same blockers stand: nothing changed
-    if (added.length && removed.length) {
-      // Replay the edits in order: it was briefly unblocked only if the blocker set was empty at some moment.
-      const set = new Set(before), tracked = new Set([...byBlocker.keys()].filter((k) => info.get(k).stateNow !== 'done'));
+    if (added.length && (removed.length || finished.length)) {
+      // Replay the edits and finishes in order: it was briefly unblocked only if the blocker set was empty at some moment.
+      const set = new Set(before), evs = [...byBlocker.values()].flat().map((x) => ({ at: x.at, add: x.added, del: x.removed }));
+      for (const [k, v] of info) if (v.finished) evs.push({ at: v.fin, del: k });
       let gap = false;
-      for (const l of [...byBlocker.values()].flat().filter((x) => tracked.has(x.added ?? x.removed)).sort((x, y) => x.at - y.at)) {
-        if (l.added) set.add(l.added); else set.delete(l.removed);
+      for (const l of evs.sort((x, y) => x.at - y.at)) {
+        if (l.add) set.add(l.add); else set.delete(l.del);
         if (!set.size) gap = true;
       }
       stillBlocked.push({ issue: i.key, reason: gap ? `it was briefly unblocked: it waited on ${label(before)}, then waited on nothing, and now waits on ${label(now_)}` : `it stayed blocked: it waited on ${label(before)} and now waits on ${label(now_)}` });
@@ -453,13 +457,14 @@ export function similarIssues(target, candidates, limit = 5, minScore = 0.25) {
     .slice(0, limit);
 }
 
-/** Pairwise duplicate suspects across a list of issues (O(n^2), n<=100). */
+/** Pairwise duplicate suspects across a list of issues (O(n^2) pairs, each summary tokenized once). */
 export function duplicateSuspects(issues, limit = 5, minScore = 0.5) {
-  const out = [];
+  const out = [], tok = issues.map((i) => tokens(i.fields.summary));
   for (let i = 0; i < issues.length; i++)
     for (let j = i + 1; j < issues.length; j++) {
-      const [m] = similarIssues(issues[i], [issues[j]], 1, minScore);
-      if (m) out.push({ a: issues[i].key, b: issues[j].key, summaryA: issues[i].fields.summary, summaryB: issues[j].fields.summary, score: m.score });
+      const inter = [...tok[i]].filter((w) => tok[j].has(w)).length;
+      const score = +(inter / (tok[i].size + tok[j].size - inter || 1)).toFixed(2);
+      if (score >= minScore && issues[i].key !== issues[j].key) out.push({ a: issues[i].key, b: issues[j].key, summaryA: issues[i].fields.summary, summaryB: issues[j].fields.summary, score });
     }
   return out.sort((x, y) => y.score - x.score).slice(0, limit);
 }
@@ -467,11 +472,16 @@ export function duplicateSuspects(issues, limit = 5, minScore = 0.5) {
 // Weights of the 0-100 flow score. Stuck work matters most because it is the only factor the team controls today.
 const WEIGHTS = { stuck: 0.5, blocked: 0.3, duplicates: 0.2 };
 
+// A partner already named inside an earlier joint action gets no action of its own.
+function leadRoots(rootBlockers) {
+  const skip = new Set();
+  return rootBlockers.filter((r) => { if (skip.has(r.key)) return false; (r.together ?? []).forEach((k) => skip.add(k)); return true; });
+}
+
 /** Up to three concrete actions: root blockers first (most issues freed, then most downstream), then the oldest stuck issues not already covered. */
 function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys of issues blocked or with an unverified blocker
   const age = (days, estimated) => (days == null ? 'age unknown' : `for ${estimated ? 'at most ' : ''}${days}d`);
-  const skip = new Set(); // a partner already named inside an earlier joint action gets no action of its own
-  const lead = rootBlockers.filter((r) => { if (skip.has(r.key)) return false; (r.together ?? []).forEach((k) => skip.add(k)); return true; });
+  const lead = leadRoots(rootBlockers);
   const fromRoots = lead.slice(0, limit).map((r) => {
     const group = [r.key, ...(r.together ?? [])];
     const later = r.blocks.filter((k) => !r.frees.includes(k));
@@ -660,7 +670,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
     for (const k of best.part) {
       const r = rootBlockers[baseIdx.get(k)];
       if (best.part.length > 1) { r.together = best.part.filter((o) => o !== k); r.groupFrees = best.gain; r.groupTickets = best.gain; }
-      else if (round > 0) { r.groupFrees = best.gain; r.afterFrees = true; } // a single blocker judged after earlier actions: its own gain, not its solo count
+      else if (round > 0 && !(best.gain.length === r.frees.length && best.gain.every((t) => r.frees.includes(t)))) { r.groupFrees = best.gain; r.afterFrees = true; } // a single blocker judged after earlier actions: its own gain, not its solo count
     }
     round++;
   }
@@ -693,7 +703,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   }
   // Delivery impact for the actions we show.
   const CAVEAT = 'This is a scenario, not a forecast. It assumes all other open work is ready to start, that the blocker would stay stuck about as long again as it already has, and that the team keeps its recent weekly pace. It counts whole weeks.';
-  for (const root of rootBlockers.slice(0, 3)) {
+  for (const root of leadRoots(rootBlockers).slice(0, 3)) {
     const hold = root.estimated || root.idleDays == null ? null : root.idleDays;
     const own = !root.together.length && !root.afterFrees; // a group or a later action has no estimate of its own: the figure would be the lead blocker's alone
     const days = impact && !impactWhy && own && root.frees.length && hold != null && hold >= 7 ? impact(root.frees.length, hold) : null; // under a week stuck: nothing honest to estimate
