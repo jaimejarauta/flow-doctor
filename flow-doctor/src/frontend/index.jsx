@@ -50,7 +50,7 @@ const Partial = ({ search, trace, subset, cycle }) => (search || trace || subset
   <SectionMessage appearance="warning" title="Partial data">
     {search && <Text>{search}</Text>}
     {subset && <Text>Actions and root blockers come from the {subset.traced} of {subset.total} blocked issues whose chains we could follow to the end; issues behind the blockers that free the most are followed first. Frees counts all fetched issues; Downstream counts only the followed ones.</Text>}
-    {trace && <Text>Some blocker chains were cut at the depth, node or time limit.</Text>}
+    {trace && <Text>Some blocker chains could not be followed to the end: a limit was reached or a lookup failed.</Text>}
     {cycle && <Text>Some blocked issues wait on each other in a loop. Break one "is blocked by" link.</Text>}
   </SectionMessage>
 );
@@ -135,7 +135,7 @@ const ScoreBreakdown = ({ score, parts }) => (
   </Stack>
 );
 
-const RootBlockers = ({ roots, hidden }) => (
+const RootBlockers = ({ roots, hidden, cut }) => (
   <Stack space="space.100">
     <Heading size="medium">Root blockers, biggest first</Heading>
     {roots.length ? (
@@ -150,7 +150,7 @@ const RootBlockers = ({ roots, hidden }) => (
           { content: <Text>{r.issueDaysWaiting}{r.blocks.length > r.issueDaysKnown ? ` (unknown for ${r.blocks.length - r.issueDaysKnown})` : ''}</Text> },
         ])}
       />
-    ) : <Text>No unresolved blocker chains.</Text>}
+    ) : <Text>{cut ? 'No blocker found in the part we could follow.' : 'No unresolved blocker chains.'}</Text>}
     {hidden.length > 0 && <Text>{plural(hidden.length, 'blocker')} hidden by your permissions: {hidden.join(', ')}.</Text>}
   </Stack>
 );
@@ -175,7 +175,7 @@ const StuckIssues = ({ data }) => (
           { content: <Text>{s.nudge}</Text> },
         ])}
       />
-    ) : <Text>{data.unknownAgeCount > 0 ? `Nothing we could date has sat in one status that long. ${plural(data.unknownAgeCount, 'issue')} ${data.unknownAgeCount === 1 ? 'has' : 'have'} no complete history, so the age is unknown.` : 'Nothing has sat in one status that long.'}</Text>}
+    ) : <Text>{data.partial ? 'Nothing in the part we read has sat in one status that long.' : data.unknownAgeCount > 0 ? `Nothing we could date has sat in one status that long. ${plural(data.unknownAgeCount, 'issue')} ${data.unknownAgeCount === 1 ? 'has' : 'have'} no complete history, so the age is unknown.` : 'Nothing has sat in one status that long.'}</Text>}
   </Stack>
 );
 
@@ -221,7 +221,8 @@ const Metrics = ({ f }) => (f.sample ? (
         { content: <Text>{s.pct}%</Text> },
       ])}
     />
-    <Text>Counted as waiting: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category (read from Jira when an issue sits in it now). Rename statuses if this does not match your workflow.</Text>
+    <Text>Counted as waiting: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira. Rename statuses if this does not match your workflow.</Text>
+    {f.unclassifiedStatuses?.length > 0 && <Text>We could not tell whether {f.unclassifiedStatuses.join(', ')} {f.unclassifiedStatuses.length === 1 ? 'is' : 'are'} waiting or work, so {f.unclassifiedStatuses.length === 1 ? 'it counts' : 'they count'} as work. Efficiency and cycle times may be too high{f.partial?.statusesUnread ? ' because the status list could not be read' : ''}.</Text>}
   </Stack>
 ) : <NoHistory />);
 
@@ -237,7 +238,7 @@ const Aging = ({ f }) => (
           { content: <Text>{a.note}</Text> },
         ])}
       />
-    ) : <Text>Nothing in progress is older than the historical median.</Text>}
+    ) : <Text>{f.cycleDays.p50 == null ? 'There is no finished-work history to compare against yet.' : 'Nothing in progress is older than the historical median.'}</Text>}
   </Stack>
 );
 
@@ -297,12 +298,12 @@ const App = () => {
             <Stack space="space.300">
               <UnblockToday h={h} />
               <Partial search={h.partial && `The read stopped early, after ${h.fetched} open issues: a search limit was reached or a lookup failed. Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
-              <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
+              <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} cut={h.partial || h.traceTruncated || h.timedOut} />
               <StuckIssues data={h} />
               <SuggestedLinks data={h} />
               <Duplicates rows={h.duplicates} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
-              <Text>To see every blocker at once, open Apps, then Blocker map.</Text>
+              <Text>To see the blocker web, open Apps, then Blocker map. It shows up to 150 issues and says when it is cut.</Text>
               <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history counts toward stuck.{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
             </Stack>
           )}</Loaded>

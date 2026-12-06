@@ -140,8 +140,8 @@ export async function flow({ projectKey: p }) {
   const deadline = Date.now() + BUDGET_MS;
   const [d, o] = await Promise.all([searchDone(p, 'changelog', deadline), searchOpen(p, 'changelog', deadline)]);
   if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p });
-  const statuses = await raceDeadline(() => jira(route`/rest/api/3/status`), deadline).catch((e) => { if (e?.status === 401) throw e; return []; }); // the site's status list; without it the names are guessed
-  return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated, statuses: Array.isArray(statuses) ? statuses : [] }) };
+  const statuses = await raceDeadline(() => jira(route`/rest/api/3/status`), deadline).catch((e) => { if (e?.status === 401) throw e; return null; }); // the site's status list; without it the names are guessed
+  return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated, statuses: Array.isArray(statuses) ? statuses : [], statusesUnread: !Array.isArray(statuses) }) };
 }
 
 export async function forecastDelivery({ projectKey: p, remaining }) {

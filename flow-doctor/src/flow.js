@@ -7,14 +7,29 @@ const BACKLOG = /^(backlog|to ?do|por hacer|pendiente|a hacer|abierto|nuevo|open
 const WAIT = /blocked|wait|hold|pending|review|queue|bloquead|espera|revisi[oó]n|pendiente/i; // name heuristic, no per-site config yet
 // One rule for "not working on it": a waiting-type name or a backlog status. Used for efficiency, the bottleneck and the waiting flag; start detection uses BACKLOG alone.
 // Where Jira told us a status's category (every fetched issue carries its current one), the category wins over the name, so a custom or localized workflow is read correctly.
-export const categoryMap = (issues) => new Map(issues.filter((i) => i.fields.status?.name && i.fields.status.statusCategory?.key).map((i) => [i.fields.status.name, i.fields.status.statusCategory.key]));
-const isBacklog = (name, cats) => (cats?.has(name) ? cats.get(name) === 'new' : BACKLOG.test(name ?? ''));
-const isWaiting = (name, cats) => WAIT.test(name ?? '') || isBacklog(name, cats);
+// Keyed by status id (two statuses can share a name in different categories); a name key is kept only when every status with that name agrees.
+export const categoryMap = (issues) => {
+  const m = new Map(), bad = new Set();
+  for (const { fields: { status: st } } of issues) {
+    const c = st?.statusCategory?.key;
+    if (!st?.name || !c) continue;
+    if (st.id != null) m.set(`id:${st.id}`, c);
+    const k = `name:${st.name}`;
+    if (m.has(k) && m.get(k) !== c) bad.add(k); else m.set(k, c);
+  }
+  for (const k of bad) m.delete(k);
+  return m;
+};
+/** Category of a status from Jira: by id when the id is known, else by an unambiguous name. undefined = not told. */
+const catOf = (cats, name, id) => (id != null && cats?.has(`id:${id}`) ? cats.get(`id:${id}`) : cats?.get(`name:${name}`));
+const isBacklog = (name, cats, id) => { const c = catOf(cats, name, id); return c ? c === 'new' : BACKLOG.test(name ?? ''); };
+const isWaiting = (name, cats, id) => WAIT.test(name ?? '') || isBacklog(name, cats, id);
+const known = (name, cats, id) => catOf(cats, name, id) != null || BACKLOG.test(name ?? '') || WAIT.test(name ?? '') || TERMINAL.test(name ?? '');
 // Terminal (finished) statuses by name, plus the issue's own status when it is Done. Time spent there is not work.
 const TERMINAL = /^(done|closed|resolved|completed?|released|cancel+ed|won'?t (do|fix)|rejected)$/i;
 const terminalTest = (issue, cats) => {
-  const fin = issue.fields.status?.statusCategory?.key === 'done' ? issue.fields.status.name : null;
-  return (name) => name === fin || (cats?.has(name) ? cats.get(name) === 'done' : TERMINAL.test(name ?? ''));
+  const fin = issue.fields.status?.statusCategory?.key === 'done' ? issue.fields.status : null;
+  return (name, id) => (fin && (id != null && fin.id != null ? id === fin.id : name === fin.name)) || (catOf(cats, name, id) ? catOf(cats, name, id) === 'done' : TERMINAL.test(name ?? ''));
 };
 
 /** Completion time of a finished issue: the last transition into its (done) status category, so a reopened-and-redone issue uses its latest completion. Falls back to Resolution date. */
@@ -29,25 +44,25 @@ export function timeline(issue, now = Date.now()) {
   const done = issue.fields.status?.statusCategory?.key === 'done';
   const end = (done && completedAt(issue)) || now;
   const ch = (issue.changelog?.histories ?? [])
-    .flatMap((h) => (h.items ?? []).filter((i) => i.field === 'status').map((i) => ({ at: Date.parse(h.created), from: i.fromString, to: i.toString })))
+    .flatMap((h) => (h.items ?? []).filter((i) => i.field === 'status').map((i) => ({ at: Date.parse(h.created), from: i.fromString, to: i.toString, fromId: i.from, toId: i.to })))
     .filter((c) => c.at <= end)
     .sort((a, b) => a.at - b.at);
   let at = Date.parse(issue.fields.created);
-  let cur = ch[0]?.from ?? issue.fields.status?.name;
+  let cur = ch[0]?.from ?? issue.fields.status?.name, curId = ch[0] ? ch[0].fromId : issue.fields.status?.id;
   const out = [];
-  for (const c of ch) { out.push({ status: cur, from: at, to: c.at }); at = c.at; cur = c.to; }
-  out.push({ status: cur, from: at, to: Math.max(at, end) });
+  for (const c of ch) { out.push({ status: cur, id: curId, from: at, to: c.at }); at = c.at; cur = c.to; curId = c.toId; }
+  out.push({ status: cur, id: curId, from: at, to: Math.max(at, end) });
   return out;
 }
 
 /** Work start = entry into the first non-backlog status (creation if born in one). null = unknown (still in backlog, never worked, truncated history). */
 function startOf(issue, tl, isTerminal, cats) {
   if (!historyComplete(issue) || issue.fields.status?.statusCategory?.key === 'new') return null;
-  return tl.find((t) => !isBacklog(t.status, cats) && !isTerminal(t.status))?.from ?? null; // a ticket born in Done never shows work starting
+  return tl.find((t) => !isBacklog(t.status, cats, t.id) && !isTerminal(t.status, t.id))?.from ?? null; // a ticket born in Done never shows work starting
 }
 
 /** Time from `s` spent in terminal statuses (a reopened issue's earlier Done spell). */
-const terminalMs = (tl, s, isTerminal) => tl.reduce((a, t) => a + (isTerminal(t.status) ? Math.max(0, t.to - Math.max(t.from, s)) : 0), 0);
+const terminalMs = (tl, s, isTerminal) => tl.reduce((a, t) => a + (isTerminal(t.status, t.id) ? Math.max(0, t.to - Math.max(t.from, s)) : 0), 0);
 
 export function percentile(sorted, p) {
   if (!sorted.length) return null;
@@ -60,6 +75,7 @@ export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
   const cycles = [], share = {};
   let active = 0, total = 0;
   let excluded = 0, noCompletion = 0;
+  const ids = {}, unclassified = new Set();
   for (const i of done) {
     // A Done issue with no completion timestamp would be timed up to "now": leave it out rather than invent a cycle.
     if (i.fields.status?.statusCategory?.key === 'done' && completedAt(i) == null) { noCompletion++; continue; }
@@ -69,15 +85,16 @@ export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
     cycles.push(+((end - s - terminalMs(tl, s, isT)) / DAY).toFixed(2)); // a reopened issue's Done spell is not cycle time
     for (const t of tl) {
       const d = Math.max(0, t.to - Math.max(t.from, s));
-      if (!d || isT(t.status)) continue;
-      share[t.status] = (share[t.status] ?? 0) + d;
+      if (!d || isT(t.status, t.id)) continue;
+      share[t.status] = (share[t.status] ?? 0) + d; ids[t.status] ??= t.id;
       total += d;
-      if (!isWaiting(t.status, cats)) active += d;
+      if (!known(t.status, cats, t.id)) unclassified.add(t.status);
+      if (!isWaiting(t.status, cats, t.id)) active += d;
     }
   }
   cycles.sort((a, b) => a - b);
   const byStatus = Object.entries(share)
-    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status, cats) }))
+    .map(([status, ms]) => ({ status, days: +(ms / DAY).toFixed(1), pct: total ? Math.round((100 * ms) / total) : 0, waiting: isWaiting(status, cats, ids[status]) }))
     .sort((a, b) => b.days - a.days);
   return {
     sample: cycles.length,
@@ -86,6 +103,7 @@ export function cycleStats(done, now = Date.now(), cats = categoryMap(done)) {
     cycleDays: { p50: percentile(cycles, 50), p70: percentile(cycles, 70), p85: percentile(cycles, 85), p95: percentile(cycles, 95) },
     flowEfficiencyPct: total ? Math.round((100 * active) / total) : null,
     byStatus,
+    unclassifiedStatuses: [...unclassified], // no category from Jira and no familiar name: counted as work, so efficiency and start times may be off
     waitingStatuses: byStatus.filter((x) => x.waiting).map((x) => x.status), // the names counted as waiting, so a reader can check them against their workflow
     bottleneck: byStatus[0]?.status ?? null, // waiting statuses (Blocked, In Review) can be the bottleneck
   };
@@ -196,11 +214,11 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
 }
 
 /** `statuses`: the site's status list from Jira ({name, statusCategory}), so a workflow status no fetched issue sits in today still has its category. */
-export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false, statuses = [] } = {}) {
+export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false, statuses = [], statusesUnread = false } = {}) {
   const cats = new Map([...categoryMap(statuses.map((st) => ({ fields: { status: st } }))), ...categoryMap([...done, ...open])]);
   const stats = cycleStats(done, now, cats);
   const fc = forecastFor(done, open, { now, remaining, doneTruncated, openTruncated });
   const weeks = fc.throughputWeeksUsed;
   const agingAll = agingWip(open, stats, now, cats);
-  return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
+  return { ...stats, aging: agingAll.slice(0, 10), agingTotal: agingAll.length, agingReturned: Math.min(10, agingAll.length), agingTruncated: agingAll.length > 10, forecast: fc, partial: { statusesUnread, done: doneTruncated, open: openTruncated, doneFetched: done.length, openFetched: open.length, throughputWeeksUsed: weeks } };
 }

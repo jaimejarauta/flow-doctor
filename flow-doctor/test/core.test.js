@@ -528,7 +528,8 @@ test('recentChanges: link added or removed and blockers finished in the last 24 
   ];
   const done = [{ key: 'DD-9', fields: { summary: 'd', resolutiondate: h(1), status: { statusCategory: { key: 'done' } } } }];
   const c = recentChanges(open, done, now);
-  assert.deepEqual(c.becameBlocked, [{ issue: 'XX-1', by: 'RR-1' }]);
+  assert.deepEqual(c.becameBlocked, []); // RR-1 was never read: a new link to it is not proven to block
+  assert.deepEqual(c.unverified.map((x) => x.issue), ['XX-1']);
   assert.deepEqual(c.becameUnblocked.map((x) => x.issue), ['XX-2', 'XX-4']);
   assert.equal(c.becameUnblocked[1].reason, 'DD-9 was finished');
   assert.deepEqual(c.stillBlocked.map((x) => [x.issue, x.reason]), [['XX-5', 'its link to RR-6 was removed, but it still waits on RR-7']]);

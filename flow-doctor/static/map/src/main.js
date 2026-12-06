@@ -36,6 +36,8 @@ const s = (tag, attrs = {}, parent) => {
 };
 const age = (n) => (n.idleDays == null ? 'unknown' : `${n.idleEstimated ? 'at most ' : ''}${n.idleDays}`); // a cut status history only bounds the age
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// A partner in a joint action frees nothing by itself: the number is for the whole group.
+const freesText = (n) => (n.together?.length ? `together with ${n.together.join(' and ')} frees ${plural(n.freed, 'issue')}` : `frees ${plural(n.freed, 'issue')}`);
 
 function summaryText(project, g, top) {
   const by = (st) => g.nodes.filter((n) => n.state === st).length;
@@ -59,7 +61,7 @@ function table(g) {
     const key = h('td');
     key.appendChild(link(n));
     r.appendChild(key);
-    for (const v of [STATE[n.state] + (n.loop ? ' (loop)' : ''), n.owner ?? '', age(n), n.freed || '', g.edges.filter((e) => e.from === n.key && !e.done).map((e) => e.to).join(', ')]) r.appendChild(h('td', {}, v));
+    for (const v of [STATE[n.state] + (n.loop ? ' (loop)' : ''), n.owner ?? '', age(n), n.freed ? (n.together?.length ? `${n.freed} together` : n.freed) : '', g.edges.filter((e) => e.from === n.key && !e.done).map((e) => e.to).join(', ')]) r.appendChild(h('td', {}, v));
     t.appendChild(r);
   }
   return t;
@@ -120,17 +122,17 @@ function draw(project, data, app) {
   };
   for (const n of g.nodes) {
     const p = pos.get(n.key), r = size.get(n.key);
-    const grp = s('g', { class: `node n-${n.state}`, tabindex: '0', role: 'link', 'aria-label': `${n.key} ${STATE[n.state]}${n.freed ? `, frees ${n.freed}` : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
+    const grp = s('g', { class: `node n-${n.state}`, tabindex: '0', role: 'link', 'aria-label': `${n.key} ${STATE[n.state]}${n.freed ? `, ${freesText(n)}` : ''}`, transform: `translate(${p.x} ${p.y})` }, svg);
     glyph(grp, n.state, r, n.loop);
     if (n.top) s('circle', { r: r + 9, class: 'ring' }, grp);
     if (g.nodes.length <= 40 || n.state === 'root' || n.loop || n.top) { // big maps label only the issues that matter
       const t = s('text', { y: r + (n.top ? 22 : 14), class: `lbl${n.top ? ' top' : ''}` }, grp);
-      t.textContent = n.top && n.freed ? `${n.key}  frees ${n.freed}` : n.key;
+      t.textContent = n.top && n.freed ? `${n.key}  ${n.together?.length ? 'together free' : 'frees'} ${n.freed}` : n.key;
     }
     nodeEls.set(n.key, grp);
     const show = (ev) => {
       tip.replaceChildren(h('strong', {}, n.key), document.createTextNode(n.summary ? ` ${n.summary}` : n.why === 'no-access' ? ' (not visible to you)' : ' (not loaded)'));
-      tip.appendChild(h('div', {}, `${STATE[n.state]}${n.loop ? ', in a loop' : ''}${n.owner ? ` | Owner: ${n.owner === 'UNASSIGNED' ? 'nobody' : n.owner}` : ''} | In status: ${n.idleDays == null ? 'unknown' : `${age(n)} days`}${n.freed ? ` | Frees ${plural(n.freed, 'issue')}` : ''}`));
+      tip.appendChild(h('div', {}, `${STATE[n.state]}${n.loop ? ', in a loop' : ''}${n.owner ? ` | Owner: ${n.owner === 'UNASSIGNED' ? 'nobody' : n.owner}` : ''} | In status: ${n.idleDays == null ? 'unknown' : `${age(n)} days`}${n.freed ? ` | ${freesText(n).replace(/^./, (c) => c.toUpperCase())}` : ''}`));
       tip.hidden = false;
       const box = wrap.getBoundingClientRect();
       tip.style.left = `${Math.max(0, Math.min(box.width - 260, Math.max(4, (ev.clientX ?? box.left + (p.x / W) * box.width) - box.left + 12)))}px`;

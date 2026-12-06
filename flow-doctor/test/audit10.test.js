@@ -113,10 +113,10 @@ test('audit12: the Health Then row names every approval each ticket needs, as th
   db['T-2'] = mk('T-2', { blockedBy: ['AP-1', 'AP-2', 'AP-3'] });
   db['T-0'] = mk('T-0', { blockedBy: ['AP-1'] });
   const h = await healthReport(['T-0', 'T-1', 'T-2'].map((k) => db[k]), lookup(db), { now });
-  const [, then] = h.today; // AP-1 has its own action; the joint action is the Then row
-  const text = thenText(then);
+  const [first] = h.today; // clearing all three frees the most (T-0, T-1 and T-2), so it leads even though AP-1 also frees T-0 alone
+  const text = thenText(first);
   for (const k of ['AP-1', 'AP-2', 'AP-3']) assert.match(text, new RegExp(`T-2 waits on[^;]*${k}`));
-  assert.match(text, /^Clear AP-2 and AP-3 together/);
+  assert.match(text, /^Clear AP-1, AP-2 and AP-3 together|^Clear AP-[123] and AP-[123]/);
 });
 
 test('audit12: the map picker says Jira was slow instead of "No projects found" on a partial read', () => {

@@ -105,12 +105,12 @@ test('audit16 minor: joint wording and the map headline name the whole group', a
 // ---- #5 custom workflow ----
 test('audit16 #5: a backlog status no fetched issue sits in is read from the site status list', () => {
   const st = (name, cat) => ({ name, statusCategory: { key: cat } });
-  const done = [{ key: 'D-1', fields: { summary: 'd', created: ago(30), resolutiondate: ago(1), status: st('Hecho', 'done') }, changelog: { histories: [[29, 'Aguardando', 'En curso'], [1, 'En curso', 'Hecho']].map(([a, f, t]) => ({ created: ago(a), items: [{ field: 'status', fromString: f, toString: t }] })) } }];
-  // the issue was created in Aguardando and left it on day 1 after creation... here it waited 29 days: build it so waiting is long
-  done[0].changelog.histories = [[1, 'Aguardando', 'En curso'], [0.5, 'En curso', 'Hecho']].map(([a, f, t]) => ({ created: ago(a), items: [{ field: 'status', fromString: f, toString: t }] }));
+  // created 30 days ago in Aguardando (waiting), left it 12 h before finishing: half a day of work, not 30 days
+  const done = [{ key: 'D-1', fields: { summary: 'd', created: ago(30), resolutiondate: ago(0), status: st('Hecho', 'done') }, changelog: { histories: [[0.5, 'Aguardando', 'En curso'], [0, 'En curso', 'Hecho']].map(([a, f, t]) => ({ created: ago(a), items: [{ field: 'status', fromString: f, toString: t }] })) } }];
   const without = flowReport(done, [], { now });
   const withList = flowReport(done, [], { now, statuses: [st('Aguardando', 'new'), st('En curso', 'indeterminate'), st('Hecho', 'done')] });
-  assert.ok(withList.cycleDays.p50 <= 0.51, `cycle ${withList.cycleDays.p50}`); // half a day of work, not the 29 waiting days
+  assert.equal(withList.sample, 1);
+  assert.equal(withList.cycleDays.p50, 0.5); // half a day of work, not the 30 waiting days
   assert.ok(without.cycleDays.p50 > 20); // without the list the unknown name counts as work: the gap the list closes
 });
 

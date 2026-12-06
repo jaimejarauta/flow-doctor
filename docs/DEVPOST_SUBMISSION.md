@@ -21,7 +21,7 @@
 ### Inspiration
 A stand-up ends with one question. Three tickets are marked blocked, so which do we clear first?
 
-Jira shows each ticket. It does not show that two of them wait on the same security review, which nobody owns. Dashboards count blocked issues. They do not name the one to clear.
+Jira shows each ticket, and dashboards count blocked issues. Neither names the one to clear.
 
 
 ### What it does
@@ -53,7 +53,6 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 
 ### Limits
 - Read-only. `rovo:mcp` is in preview: a site admin must turn the tools on, and each user needs an app consent entry (step 5 below).
-- The manifest has the `app.rovo` metadata Atlassian requires from 2027-01-05. Forge CLI 16.0.0 does not know that key yet, so its schema check flags it. `forge lint` passes.
 - Each search reads at most 500 issues. Finished work covers the last 84 days. A cut search is marked partial, and the page says when a chain was not followed to the end.
 - Blockers are links of type Blocks, or any type labelled "is blocked by". Blockers the user cannot see are reported as unverified, not counted as blocking.
 - Duplicate detection compares words, not meaning. A new project has no history, so stuck counts and forecasts stay thin until issues age and resolve.
