@@ -8,7 +8,7 @@
 
 **Bonus category:** Best app with Atlassian MCP (`rovo:mcp`, with open-source `skill.md`)
 
-**Video (public YouTube, under 5 min):** [VIDEO_LINK] (the v4 cut: animated explainer, the real Flow health page, and a real `project-health` result from our test project)
+**Video (public YouTube, under 5 min):** https://youtu.be/Wq0OInj7PcE (the v4 cut: animated explainer, the real Flow health page, and a real `project-health` result from our test project)
 
 **Install link (Forge "start sharing your app"):** [INSTALL_LINK]
 
