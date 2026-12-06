@@ -10,7 +10,7 @@ scenes are joined without re-encoding.
 
 The Jira page in v2 and v4 is docs/video/assets/flow-health-ft.png: a screenshot of the live page on the test site, cropped to
 2140 px wide, with the band that held a second "Flow health" heading cut out (the app has since dropped that heading).
-The callouts in tools/video_v2.html are placed by hand on that picture. v1 instead shows build/jira/health.png from
+The callouts in tools/video_v4.html are placed by hand on that picture. v1 instead shows build/jira/health.png from
 tools/record_jira.py, or a frame marked PLACEHOLDER when that file is missing.
 
 What is on screen and where it comes from:

@@ -179,14 +179,14 @@ const StuckIssues = ({ data }) => (
   </Stack>
 );
 
-const Duplicates = ({ rows }) => rows.length > 0 && (
+const Duplicates = ({ rows, total }) => rows.length > 0 && (
   <Stack space="space.100">
-    <Heading size="medium">Possible duplicates{rows.length >= 5 ? ' (top 5)' : ''}</Heading>
+    <Heading size="medium">Possible duplicates{total > rows.length ? ` (${rows.length} of ${total})` : ''}</Heading>
     <Table
       head={['Issues', 'Summary', 'Word overlap']}
       rows={rows.map((d) => [
         { content: <Inline space="space.050"><Link href={browse(d.a)}>{d.a}</Link><Text>and</Text><Link href={browse(d.b)}>{d.b}</Link></Inline> },
-        { content: <Text>{d.summaryA}</Text> },
+        { content: <Text>{d.summaryA} / {d.summaryB}</Text> },
         { content: <Text>{Math.round(d.score * 100)}%</Text> },
       ])}
     />
@@ -221,7 +221,7 @@ const Metrics = ({ f }) => (f.sample ? (
         { content: <Text>{s.pct}%</Text> },
       ])}
     />
-    <Text>Counted as waiting: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira. Rename statuses if this does not match your workflow.</Text>
+    <Text>Counted as waiting: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira (also the common Spanish words, such as pendiente or por hacer).</Text>
     {f.unclassifiedStatuses?.length > 0 && <Text>We could not tell whether {f.unclassifiedStatuses.join(', ')} {f.unclassifiedStatuses.length === 1 ? 'is' : 'are'} waiting or work, so {f.unclassifiedStatuses.length === 1 ? 'it counts' : 'they count'} as work. Efficiency and cycle times may be too high{f.partial?.statusesUnread ? ' because the status list could not be read' : ''}.</Text>}
   </Stack>
 ) : <NoHistory />);
@@ -301,7 +301,7 @@ const App = () => {
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} cut={h.partial || h.traceTruncated || h.timedOut} />
               <StuckIssues data={h} />
               <SuggestedLinks data={h} />
-              <Duplicates rows={h.duplicates} />
+              <Duplicates rows={h.duplicates} total={h.duplicateCount} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <Text>To see the blocker web, open Apps, then Blocker map. It shows up to 150 issues and says when it is cut.</Text>
               <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history counts toward stuck.{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>

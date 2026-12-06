@@ -2,7 +2,7 @@ import api, { route } from '@forge/api';
 import { flowReport, forecastFor, throughputWeeks, weeklyThroughput, unblockImpact } from './flow.js';
 import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, crossProjectDone, standupBrief, paginate, capList } from './core.js';
 
-const FIELDS = 'summary,status,assignee,created,issuelinks';
+const FIELDS = 'summary,status,assignee,created,issuelinks,statuscategorychangedate';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
 const ISSUE = /^([A-Z][A-Z0-9_]+)-\d+$/;
 const STUCK_LIMIT = 25;
@@ -38,7 +38,7 @@ const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}&expan
 const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 
 // No page arrived (timeout or error): the data is unavailable, which is not the same as a healthy project.
-const UNAVAILABLE = (extra = {}, error) => ({ unavailable: true, partial: true, fetched: 0, message: /^Jira 429/.test(error ?? '') ? error : "Couldn't read issues in time, try again", ...extra });
+const UNAVAILABLE = (extra = {}, error) => ({ unavailable: true, partial: true, fetched: 0, message: /^Jira \d{3}|^Jira request failed/.test(error ?? '') ? error : "Couldn't read issues in time, try again", ...extra });
 
 export async function stuck({ projectKey: p, days = 7 }) {
   const { issues, truncated, unavailable, error } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', Date.now() + BUDGET_MS);
@@ -59,8 +59,8 @@ export async function similar({ issueKey: k }) {
   const deadline = Date.now() + BUDGET_MS; // starts before the target lookup, so both share one budget
   const target = await raceDeadline(() => getIssue(k), deadline);
   if (target === TIMEOUT) return UNAVAILABLE({ issueKey: k });
-  const { issues, truncated, unavailable } = await search(`project = "${k.split('-')[0]}" AND created >= -90d ORDER BY created DESC`, FIELDS, undefined, deadline);
-  if (unavailable) return UNAVAILABLE({ issueKey: k });
+  const { issues, truncated, unavailable, error } = await search(`project = "${k.split('-')[0]}" AND created >= -90d ORDER BY created DESC`, FIELDS, undefined, deadline);
+  if (unavailable) return UNAVAILABLE({ issueKey: k }, error);
   const all = similarIssues(target, issues, Infinity);
   const c = capList(all, 5);
   return { issueKey: k, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, matches: c.items };
@@ -130,7 +130,7 @@ export async function standup({ projectKey: p }) {
 
 // Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.
 const F = 'summary,status,created,resolutiondate,statuscategorychangedate';
-// "Done" = status category (works without a Resolution); completion date = Resolution date, else category-change date.
+// "Done" = status category (works without a Resolution); completion date = category-change date, else Resolution date.
 const DONE_JQL = (p) => `project = "${p}" AND statusCategory = Done AND statusCategoryChangedDate >= -84d ORDER BY statusCategoryChangedDate DESC`;
 const searchDone = (p, expand, deadline) => search(DONE_JQL(p), F, expand, deadline);
 const searchOpen = (p, expand, deadline) => search(`${openJql(p)} ORDER BY created ASC`, F, expand, deadline);
@@ -139,7 +139,7 @@ export async function flow({ projectKey: p }) {
   projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
   const [d, o] = await Promise.all([searchDone(p, 'changelog', deadline), searchOpen(p, 'changelog', deadline)]);
-  if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p });
+  if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p }, d.error ?? o.error);
   const statuses = await raceDeadline(() => jira(route`/rest/api/3/status`), deadline).catch((e) => { if (e?.status === 401) throw e; return null; }); // the site's status list; without it the names are guessed
   return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated, statuses: Array.isArray(statuses) ? statuses : [], statusesUnread: !Array.isArray(statuses) }) };
 }
@@ -147,10 +147,9 @@ export async function flow({ projectKey: p }) {
 export async function forecastDelivery({ projectKey: p, remaining }) {
   projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
-  const d = await searchDone(p, undefined, deadline);
   if (remaining != null && !(Number.isInteger(Number(remaining)) && Number(remaining) >= 0)) throw new Error('remaining must be a non-negative integer');
-  const o = await searchOpen(p, undefined, deadline); // also with `remaining`: its oldest created date sets the history window
-  if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p });
+  const [d, o] = await Promise.all([searchDone(p, undefined, deadline), searchOpen(p, undefined, deadline)]); // the open search also runs with `remaining`: its oldest created date sets the history window
+  if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p }, d.error ?? o.error);
   const fc = forecastFor(d.issues, o.issues, { remaining: remaining == null ? undefined : Number(remaining), doneTruncated: d.truncated, openTruncated: o.truncated });
   return { project: p, partial: { done: d.truncated, open: o.truncated }, ...fc };
 }

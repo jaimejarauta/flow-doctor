@@ -26,7 +26,7 @@ const isBacklog = (name, cats, id) => { const c = catOf(cats, name, id); return 
 const isWaiting = (name, cats, id) => WAIT.test(name ?? '') || isBacklog(name, cats, id);
 const known = (name, cats, id) => catOf(cats, name, id) != null || BACKLOG.test(name ?? '') || WAIT.test(name ?? '') || TERMINAL.test(name ?? '');
 // Terminal (finished) statuses by name, plus the issue's own status when it is Done. Time spent there is not work.
-const TERMINAL = /^(done|closed|resolved|completed?|released|cancel+ed|won'?t (do|fix)|rejected)$/i;
+const TERMINAL = /^(done|closed|resolved|completed?|released|hecho|cerrad[oa]|resuelt[oa]|finalizad[oa]|cancel+ed|won'?t (do|fix)|rejected)$/i;
 const terminalTest = (issue, cats) => {
   const fin = issue.fields.status?.statusCategory?.key === 'done' ? issue.fields.status : null;
   return (name, id) => (fin && (id != null && fin.id != null ? id === fin.id : name === fin.name)) || (catOf(cats, name, id) ? catOf(cats, name, id) === 'done' : TERMINAL.test(name ?? ''));
@@ -220,7 +220,7 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
 
 /** `statuses`: the site's status list from Jira ({name, statusCategory}), so a workflow status no fetched issue sits in today still has its category. */
 export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false, statuses = [], statusesUnread = false } = {}) {
-  const cats = new Map([...categoryMap(statuses.map((st) => ({ fields: { status: st } }))), ...categoryMap([...done, ...open])]);
+  const cats = categoryMap([...statuses.map((st) => ({ fields: { status: st } })), ...done, ...open]) // one pass: a name shared by statuses of different categories stays ambiguous;
   const stats = cycleStats(done, now, cats);
   const fc = forecastFor(done, open, { now, remaining, doneTruncated, openTruncated });
   const weeks = fc.throughputWeeksUsed;
