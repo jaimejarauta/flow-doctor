@@ -27,7 +27,7 @@ Jira shows each ticket, and dashboards count blocked issues. Neither names the o
 ### What it does
 On that project, two of the three tickets wait on the same security review, and nobody owns it. Flow Doctor answers: "Fix the security review today. It frees 2 issues. Nobody owns it."
 
-That is the answer: what to clear, who to ask, and what moves next. A root blocker is an open issue that others wait on. It "frees" an issue when it is that issue's last open blocker. When tickets need several blockers cleared together, the answer names the group that frees the most and what each ticket still waits on.
+That is the answer: what to clear, who to ask, and what moves next. A root blocker is an open issue that others wait on and that waits on nothing open itself. It "frees" an issue when it is that issue's last open blocker. When tickets need several blockers cleared together, the answer names the group that frees the most and what each ticket still waits on.
 
 It is built for AI assistants. Seven read-only tools run on the Atlassian MCP server, for Rovo and compatible MCP clients, as the signed-in user, with no API tokens. The app sends nothing outside Atlassian. The same data also appears on a **Flow health** project page in Jira and on a **Blocker map** page, which draws the issues that have blocker links and lights up what the top blocker would free.
 
@@ -46,7 +46,7 @@ The same read-only logic powers the Jira page and the assistant tools, so both g
 Many tools draw blocker chains, and many forecast delivery. We join the two as a short to-do list rather than a dashboard: one blocker, its owner, and what clearing it moves.
 
 ### Challenges
-Issues created through the REST API have no status history, so a daily script moves demo issues forward to build some. An early version called an issue with no history "28 days stuck". Now such an issue has no age and is left out of the stuck count.
+Issues created through the REST API start with no status changes, so a daily script moves demo issues forward to build some. An early version called an issue whose history Jira did not return "28 days stuck". Now such an issue has no age and is left out of the stuck count.
 
 ### What's next
 Write actions behind confirmation, such as assigning an owner. We did not build them because we could not verify how `rovo:mcp` confirms writes. After that, a per-site list of waiting statuses.
@@ -61,8 +61,8 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
 2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
-4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to 0 and the score to 100.
-   Blocker map check: open **Blocker map** from the Apps menu in Jira's top bar and choose KEY. The headline reads "Clear KEY-2 first. It frees 2 issues." and KEY-2 is the ringed square. Hover it and KEY-1 and KEY-3 light up.
+4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to zero and the score rises to 100.
+   Blocker map check: open **Blocker map** from the Apps menu in Jira's top bar and choose KEY. The headline reads "Clear KEY-2 first. It frees 2 issues. Nobody owns it." and KEY-2 is the ringed square. Hover it and KEY-1 and KEY-3 light up.
 5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview).
    1. A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool.
    2. Each user opens Flow health once, so they have an app consent entry (id.atlassian.com/manage-profile/apps). Without it, client calls can fail.

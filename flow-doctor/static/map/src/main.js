@@ -37,7 +37,8 @@ const s = (tag, attrs = {}, parent) => {
 const age = (n) => (n.idleDays == null ? 'unknown' : `${n.idleEstimated ? 'at most ' : ''}${n.idleDays}`); // a cut status history only bounds the age
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // A partner in a joint action frees nothing by itself: the number is for the whole group.
-const freesText = (n) => (n.together?.length ? `together with ${n.together.join(' and ')} frees ${plural(n.freed, 'issue')}` : `frees ${plural(n.freed, 'issue')}`);
+const once = (n) => (n.after?.length ? ` once ${n.after.join(' and ')} ${n.after.length === 1 ? 'is' : 'are'} cleared` : ''); // the gain depends on an earlier action
+const freesText = (n) => (n.together?.length ? `together with ${n.together.join(' and ')} frees ${plural(n.freed, 'issue')}${once(n)}` : `frees ${plural(n.freed, 'issue')}${once(n)}`);
 
 function summaryText(project, g, top) {
   const by = (st) => g.nodes.filter((n) => n.state === st).length;
@@ -61,7 +62,7 @@ function table(g) {
     const key = h('td');
     key.appendChild(link(n));
     r.appendChild(key);
-    for (const v of [STATE[n.state] + (n.loop ? ' (loop)' : ''), n.owner ?? '', age(n), n.freed ? (n.together?.length ? `${n.freed} together` : n.freed) : '', g.edges.filter((e) => e.from === n.key && !e.done).map((e) => e.to).join(', ')]) r.appendChild(h('td', {}, v));
+    for (const v of [STATE[n.state] + (n.loop ? ' (loop)' : ''), n.owner ?? '', age(n), n.freed ? `${n.freed}${n.together?.length ? ' together' : ''}${n.after?.length ? ` after ${n.after.join(', ')}` : ''}` : '', g.edges.filter((e) => e.from === n.key && !e.done).map((e) => e.to).join(', ')]) r.appendChild(h('td', {}, v));
     t.appendChild(r);
   }
   return t;
@@ -81,7 +82,7 @@ function draw(project, data, app) {
   const text = summaryText(project, g, top);
   app.appendChild(h('h1', {}, headline(top)));
   const loops = g.nodes.filter((n) => n.loop).length;
-  const sub = [`${plural(g.nodes.length, 'issue')} with blocker links in ${project}.`, loops ? `${plural(loops, 'issue')} wait on each other in a loop and need a link removed.` : '', g.shown < g.total ? `Showing ${g.shown} of ${g.total}.` : '', data.partial ? 'The read was partial, so issues may be missing.' : '', data.rankingSubset || data.traceTruncated ? 'Some chains were not followed to the end, so the first blocker named here may change.' : ''];
+  const sub = [`${plural(g.nodes.length, 'issue')} with blocker links in ${project}.`, loops ? `${plural(loops, 'issue')} wait on each other in a loop and need a link removed.` : '', g.shown < g.total ? `Showing ${g.shown} of ${g.total}.` : '', top && (top.frees ?? []).some((k) => !g.nodes.some((n) => n.key === k)) ? `Only ${top.frees.filter((k) => g.nodes.some((n) => n.key === k)).length} of the ${top.freed} issues it frees fit on the map.` : '', data.partial ? 'The read was partial, so issues may be missing.' : '', data.rankingSubset || data.traceTruncated ? 'Some chains were not followed to the end, so the first blocker named here may change.' : ''];
   app.appendChild(h('p', { class: 'sum' }, sub.filter(Boolean).join(' ')));
   if (!g.nodes.length) { app.replaceChildren(h('h1', {}, 'No blocker links yet'), h('p', { class: 'sum' }, data.partial ? 'No blocker links were found in the part of the project we could read. The read was partial, so some may be missing.' : 'Nothing in this project is linked as "is blocked by", so there is nothing to map.')); return; }
 

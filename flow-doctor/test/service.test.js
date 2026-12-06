@@ -36,3 +36,36 @@ test('audit19: a 403 or 400 from Jira search is reported as such, not as a timeo
     assert.match((await svc.similar({ issueKey: 'AB-1' })).message, /Jira 403/);
   } finally { api.asUser = orig; }
 });
+
+// Behavioural (audit 19): a mocked Jira site answers by path.
+const mockJira = async (api, answer, fn) => {
+  const orig = api.asUser;
+  api.asUser = () => ({ requestJira: async (route) => { const u = String(route.value ?? route); const r = answer(u); return r?.status ? { ok: false, status: r.status, json: async () => ({}) } : { ok: true, json: async () => r }; } });
+  try { return await fn(); } finally { api.asUser = orig; }
+};
+
+test('audit19: the stand-up reads the site status list, so a custom To Do status moving on is not a reopen, and a 403 is spoken as such', async () => {
+  const { default: api } = await import('@forge/api');
+  const svc = await import('../src/service.js');
+  const now = Date.now(), h = (x) => new Date(now - x * 3600000).toISOString();
+  const st = (id, name, key) => ({ id, name, statusCategory: { key } });
+  const blocker = { key: 'AB-2', fields: { summary: 'blocker', created: h(500), status: st('3', 'In Progress', 'indeterminate'), statuscategorychangedate: h(3), issuelinks: [] }, changelog: { total: 1, histories: [{ created: h(3), items: [{ field: 'status', from: '1', fromString: 'Intake', to: '3', toString: 'In Progress' }] }] } };
+  const dep = { key: 'AB-1', fields: { summary: 'dependent', created: h(500), status: st('3', 'In Progress', 'indeterminate'), issuelinks: [{ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: 'AB-2' } }] }, changelog: { total: 0, histories: [] } };
+  const site = (statusList) => (u) => (u.includes('/search/jql') ? { issues: /statusCategory(%20|\+)%3D(%20|\+)Done/.test(u) ? [] : [dep, blocker] } : u.includes('/rest/api/3/status') ? statusList : u.includes('issueLinkType') ? { issueLinkTypes: [] } : { status: 404 });
+  const r = await mockJira(api, site([st('1', 'Intake', 'new'), st('3', 'In Progress', 'indeterminate')]), () => svc.standup({ projectKey: 'AB' }));
+  assert.doesNotMatch(r.brief.join(' '), /reopened|AB-1 became blocked/);
+  assert.deepEqual([r.changes.becameBlocked, r.changes.unverified], [[], []]);
+  const blind = await mockJira(api, site({ status: 500 }), () => svc.standup({ projectKey: 'AB' })); // no status list: unconfirmed, never a reopen
+  assert.deepEqual([blind.changes.becameBlocked.length, blind.changes.unverified.length], [0, 1]);
+  const f = await mockJira(api, () => ({ status: 403 }), () => svc.standup({ projectKey: 'AB' }));
+  assert.match(f.message, /Jira 403/);
+  assert.match(f.brief[0], /Jira 403/);
+});
+
+test('audit19: duplicates of a moved issue are searched in its current project', async () => {
+  const { default: api } = await import('@forge/api');
+  const svc = await import('../src/service.js');
+  const jqls = [];
+  await mockJira(api, (u) => { if (u.includes('/search/jql')) { jqls.push(new URL(u, 'https://x').searchParams.get('jql')); return { issues: [] }; } return { key: 'NEW-7', fields: { summary: 'moved', status: { name: 'To Do' }, issuelinks: [] } }; }, () => svc.similar({ issueKey: 'OLD-1' }));
+  assert.match(jqls[0], /^project = "NEW"/);
+});

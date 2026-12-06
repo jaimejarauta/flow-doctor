@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import { flowReport, forecastFor, throughputWeeks, weeklyThroughput, unblockImpact } from './flow.js';
-import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, crossProjectDone, standupBrief, paginate, capList } from './core.js';
+import { raceDeadline, TIMEOUT, stuckReport, possiblyStuck, backlogAging, historyCoverage, traceBlockers, similarIssues, healthReport, recentChanges, crossProjectDone, blockLabels, standupBrief, paginate, capList } from './core.js';
 
 const FIELDS = 'summary,status,assignee,created,issuelinks,statuscategorychangedate';
 const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going into JQL
@@ -45,9 +45,10 @@ export async function stuck({ projectKey: p, days = 7 }) {
   if (unavailable) return UNAVAILABLE({ project: p }, error);
   const c = capList(stuckReport(issues, nDays(days)), STUCK_LIMIT);
   const maybe = capList(possiblyStuck(issues, nDays(days)), 10);
+  const backlog = capList(backlogAging(issues, nDays(days)), 10); // unstarted work: old, but not stuck
   // truncated: the list was cut to STUCK_LIMIT; partial: the search itself hit its page cap. Clients must report both.
   // issues = confirmed ages only; possiblyStuck = truncated history, upper-bound ages (maxDays).
-  return { project: p, thresholdDays: nDays(days), fetched: issues.length, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, historyCoverage: historyCoverage(issues), issues: c.items, possiblyStuck: maybe.items, possiblyStuckTotal: maybe.total };
+  return { project: p, thresholdDays: nDays(days), fetched: issues.length, total: c.total, returned: c.returned, truncated: c.truncated, partial: truncated, historyCoverage: historyCoverage(issues), issues: c.items, possiblyStuck: maybe.items, possiblyStuckTotal: maybe.total, backlogIdle: backlog.items, backlogIdleTotal: backlog.total };
 }
 
 export async function blockers({ issueKey: k }) {
@@ -59,7 +60,7 @@ export async function similar({ issueKey: k }) {
   const deadline = Date.now() + BUDGET_MS; // starts before the target lookup, so both share one budget
   const target = await raceDeadline(() => getIssue(k), deadline);
   if (target === TIMEOUT) return UNAVAILABLE({ issueKey: k });
-  const { issues, truncated, unavailable, error } = await search(`project = "${k.split('-')[0]}" AND created >= -90d ORDER BY created DESC`, FIELDS, undefined, deadline);
+  const { issues, truncated, unavailable, error } = await search(`project = "${projectKey((target.key ?? k).split('-')[0])}" AND created >= -90d ORDER BY created DESC`, FIELDS, undefined, deadline);
   if (unavailable) return UNAVAILABLE({ issueKey: k }, error);
   const all = similarIssues(target, issues, Infinity);
   const c = capList(all, 5);
@@ -91,19 +92,21 @@ export function impactSetup(o, d, now) {
   if (o.truncated) return { impact: null, impactWhy: 'the open search was cut, so the size of the backlog is unknown' };
   if (d.unavailable || d.truncated) return { impact: null, impactWhy: d.unavailable ? 'we could not read the finished issues' : 'the finished-issue search was cut' };
   const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
-  return { impact: (freed, hold) => unblockImpact(weekly, o.issues.length, freed, hold) };
+  return { impact: (freed, hold, blockerInBacklog) => unblockImpact(weekly, o.issues.length, freed, hold, { blockerInBacklog }) };
 }
 
 // Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.
-async function healthData(p, days) {
+// The stand-up also reads finished issues' history (a blocker that reopened and finished again is no change) and the site's status and link-type lists.
+async function healthData(p, days, standup = false) {
   const deadline = Date.now() + BUDGET_MS;
   const now = Date.now();
+  const site = (path) => raceDeadline(() => jira(path), deadline).then((r) => (Array.isArray(r) ? r : r?.issueLinkTypes ?? null)).catch((e) => { if (e?.status === 401) throw e; return null; });
   // description is read only here, to find missing links
-  const [o, d] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, undefined, deadline)]);
+  const [o, d, statuses, linkTypes] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, standup ? 'changelog' : undefined, deadline), standup ? site(route`/rest/api/3/status`) : null, standup ? site(route`/rest/api/3/issueLinkType`) : null]);
   if (o.unavailable) return { failed: o.error };
   const { impact, impactWhy } = impactSetup(o, d, now);
   const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, now });
-  return { o, d, h, now };
+  return { o, d, h, now, statuses, linkTypes };
 }
 
 // The graph is for the map page only: agents calling project-health do not get 150 nodes they did not ask for.
@@ -115,17 +118,18 @@ export async function health({ projectKey: p, days = 7, graph = false }) {
 }
 
 export async function standup({ projectKey: p }) {
-  const r = await healthData(p, 7);
-  if (!r.h) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] }, r.failed);
+  const r = await healthData(p, 7, true);
+  if (!r.h) { const u = UNAVAILABLE({ project: p }, r.failed); return { ...u, brief: [/^Jira/.test(u.message) ? `We couldn't read the issues: ${u.message}.` : "We couldn't read the issues in time. Try again."] }; } // the spoken reason matches the message
   const { h, o, d, now } = r;
+  const linkLabels = blockLabels(r.linkTypes);
   // Blockers from other projects are not in this project's finished search: look the finished ones up so their finish time counts.
-  const cross = d.unavailable ? { issues: [], complete: true } : await crossProjectDone(o.issues, d.issues, (k) => jira(route`/rest/api/3/issue/${k}?fields=summary,status,created,resolutiondate,statuscategorychangedate&expand=changelog`), { deadline: now + BUDGET_MS, now });
+  const cross = d.unavailable ? { issues: [], complete: true } : await crossProjectDone(o.issues, d.issues, (k) => jira(route`/rest/api/3/issue/${k}?fields=summary,status,created,resolutiondate,statuscategorychangedate&expand=changelog`), { deadline: now + BUDGET_MS, now, linkLabels });
   const changesChecked = !d.unavailable && !d.truncated && cross.complete;
-  const changes = recentChanges(o.issues, d.unavailable ? [] : [...d.issues, ...cross.issues], now);
+  const changes = recentChanges(o.issues, d.unavailable ? [] : [...d.issues, ...cross.issues], now, 24, { statuses: r.statuses ?? [], linkLabels });
   const stuck = h.stuck.slice(0, 3);
   const partial = o.truncated || h.timedOut;
   const brief = standupBrief({ ...h, partial }, changes, { changesChecked });
-  return { project: p, partial: o.truncated || h.timedOut, brief, actions: h.today, changes, stuck, score: h.score, openCount: h.openCount };
+  return { project: p, partial: partial || !changesChecked, brief, actions: h.today, changes, stuck, score: h.score, openCount: h.openCount };
 }
 
 // Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.

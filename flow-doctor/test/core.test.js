@@ -117,7 +117,7 @@ test('capList reports total, returned and truncated', () => {
 
 test('healthReport exposes full stuck count vs capped list', async () => {
   const old = '2020-01-01T00:00:00.000Z';
-  const issues = Array.from({ length: 27 }, (_, i) => ({ key: `D-${i}`, fields: { summary: `unique thing ${i}x${i}y`, created: old, status: { name: 'To Do', statusCategory: { key: 'new' } } }, changelog: { total: 0, histories: [] } }));
+  const issues = Array.from({ length: 27 }, (_, i) => ({ key: `D-${i}`, fields: { summary: `unique thing ${i}x${i}y`, created: old, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } }, changelog: { total: 0, histories: [] } }));
   const h = await healthReport(issues, async () => null, { minDays: 7 });
   assert.equal(h.stuckCount, 27);
   assert.equal(h.stuckReturned, 10);
@@ -125,7 +125,7 @@ test('healthReport exposes full stuck count vs capped list', async () => {
 });
 
 test('truncated history is possibly stuck (upper bound), never in the confirmed list', () => {
-  const mkI = (total) => ({ key: 'X-1', fields: { summary: 's', created: '2020-01-01T00:00:00.000Z', status: { name: 'To Do' } }, changelog: { total, histories: [] } });
+  const mkI = (total) => ({ key: 'X-1', fields: { summary: 's', created: '2020-01-01T00:00:00.000Z', status: { name: 'In Review' } }, changelog: { total, histories: [] } });
   assert.equal(stuckReport([mkI(0)], 7)[0].key, 'X-1');
   assert.deepEqual(stuckReport([mkI(150)], 7), []);
   const [r] = possiblyStuck([mkI(150)], 7);
