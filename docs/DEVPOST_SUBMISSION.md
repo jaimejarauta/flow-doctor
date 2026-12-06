@@ -25,7 +25,7 @@ Jira shows each ticket. It does not show that two of them wait on the same secur
 
 
 ### What it does
-Take a project with three tickets. Two of them wait on the same security review, and nobody owns it. Flow Doctor answers: "Fix the security review today. It frees 2 issues. Nobody owns it."
+On that project, two of the three tickets wait on the same security review, and nobody owns it. Flow Doctor answers: "Fix the security review today. It frees 2 issues. Nobody owns it."
 
 That is the answer: what to clear, who to ask, and what moves next. A root blocker is an open issue that others wait on. It "frees" an issue when it is that issue's last open blocker. When tickets need several blockers cleared together, the answer names the group that frees the most and what each ticket still waits on.
 
@@ -53,7 +53,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 
 ### Limits
 - Read-only. `rovo:mcp` is in preview: a site admin must turn the tools on, and each user needs an app consent entry (step 5 below).
-- The manifest has the `app.rovo` metadata Atlassian requires from 2027-01-05. The latest Forge CLI does not know that key yet, so its schema check flags it. `forge lint` passes.
+- The manifest has the `app.rovo` metadata Atlassian requires from 2027-01-05. Forge CLI 16.0.0 does not know that key yet, so its schema check flags it. `forge lint` passes.
 - Each search reads at most 500 issues. Finished work covers the last 84 days. A cut search is marked partial, and the page says when a chain was not followed to the end.
 - Blockers are links of type Blocks, or any type labelled "is blocked by". Blockers the user cannot see are reported as unverified, not counted as blocking.
 - Duplicate detection compares words, not meaning. A new project has no history, so stuck counts and forecasts stay thin until issues age and resolve.
@@ -64,7 +64,11 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
 4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; score 80 / 100. The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to 0 and the score to 100.
    Blocker map check: open **Blocker map** from the Apps menu in Jira's top bar and choose KEY. The headline reads "Clear KEY-2 first. It frees 2 issues." and KEY-2 is the ringed square. Hover it and KEY-1 and KEY-3 light up.
-5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview). A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool. Each user must also have an app consent entry in their Connected apps (id.atlassian.com/manage-profile/apps); without it, calls from a client can fail, so open Flow health once as that user first. Custom agents in Rovo Studio and compatible external MCP clients can then use them. The README's agent setup lists the client command and the endpoint; authorize in the browser, select the same site you enabled the tools on, and ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
+5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview).
+   1. A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool.
+   2. Each user opens Flow health once, so they have an app consent entry (id.atlassian.com/manage-profile/apps). Without it, client calls can fail.
+   3. Connect Rovo Studio or an MCP client with the command and endpoint in the README's agent setup. Authorize in the browser and pick the same site.
+   4. Ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
 6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blocked by issues you can't see". Forecasts need Done issues from the last 84 days.
 
 ## Third party / AI tools statement

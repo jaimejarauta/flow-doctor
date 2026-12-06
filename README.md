@@ -29,7 +29,7 @@ The same call returns root blockers, stuck issues, possible duplicates and a hea
 
 Many tools draw blocker chains, and many forecast delivery. We join the two. From the chain we pick one root blocker, name its owner, and estimate what clearing it does to the delivery date.
 
-**Blocker map.** The **Blocker map** page, in the Jira Apps menu, draws the issues that have blocker links, up to 150, as circles: bigger circles free more issues, loops are red, and hovering the top root lights up what it frees. It is bundled locally with no CDN and no external calls, and it has a table view; rebuild it with `npm run build` in `flow-doctor/`.
+**Blocker map.** The **Blocker map** page, in the Jira Apps menu, draws the issues that have blocker links, up to 150, as circles (root blockers are squares): bigger shapes free more issues, loops are red, and hovering the top root lights up what it frees. It is bundled locally with no CDN and no external calls, and it has a table view; rebuild it with `npm run build` in `flow-doctor/`.
 
 | Tool | Answers |
 |---|---|

@@ -9,7 +9,7 @@ The demo site needs history: status changes over several weeks. REST-created iss
 A CSV import can backdate Created and Resolved.
 1. Build a CSV of about 60 rows: Summary, Issue Type, Status, Assignee, Created, Resolved (blank for open). Spread Resolved over 12 weeks, 3 to 8 per week. Add about 12 open rows created 2 to 6 weeks ago.
 2. Jira, Settings, System, External System Import, CSV. Map the columns to "Date created" and "Date resolved". The date format is a Java SimpleDateFormat string that must match the file, for example `yyyy-MM-dd HH:mm`.
-3. Import one row first and check the dates. Reports disagree on whether these fields can be set.
+3. Import one row first and check the dates. Reports disagree on whether these fields can be set. Flow Doctor reads the status-category change date before the Resolved date, so if Jira sets that date to the import day, the weekly history will not appear. In that case rely on the daily aging script above.
 4. Imports write no status transitions. An imported issue that goes straight to Done has no known work start, so the app leaves it out of cycle time and flow efficiency. It still counts for throughput and the forecast. Cycle time and the bottleneck need real transitions, so move a few live issues through the workflow the day before recording.
 
 If backdating fails, show the empty state, set the threshold to 0 days, and say that a new site has no history.

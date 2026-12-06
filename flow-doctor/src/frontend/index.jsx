@@ -175,7 +175,7 @@ const StuckIssues = ({ data }) => (
           { content: <Text>{s.nudge}</Text> },
         ])}
       />
-    ) : <Text>Nothing has sat in one status that long.</Text>}
+    ) : <Text>{data.unknownAgeCount > 0 ? `Nothing we could date has sat in one status that long. ${plural(data.unknownAgeCount, 'issue')} ${data.unknownAgeCount === 1 ? 'has' : 'have'} no complete history, so the age is unknown.` : 'Nothing has sat in one status that long.'}</Text>}
   </Stack>
 );
 
@@ -296,7 +296,7 @@ const App = () => {
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.300">
               <UnblockToday h={h} />
-              <Partial search={h.partial && `The search stopped after ${h.fetched} open issues (page or 18 s limit). Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              <Partial search={h.partial && `The read stopped early, after ${h.fetched} open issues: a search limit was reached or a lookup failed. Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} />
               <StuckIssues data={h} />
               <SuggestedLinks data={h} />
