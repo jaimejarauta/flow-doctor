@@ -69,17 +69,21 @@ export async function similar({ issueKey: k }) {
 /** Projects the user can see, for the map page's picker. */
 export async function projects() {
   const out = [], deadline = Date.now() + BUDGET_MS;
-  let partial = false;
+  let partial = false, why;
   let at = 0;
   for (; at < 1000;) { // pages of 100, so a site with many projects is not cut at the first page
-    const r = await raceDeadline(() => jira(route`/rest/api/3/project/search?maxResults=100&startAt=${at}&orderBy=name`), deadline);
-    if (r === TIMEOUT) { partial = true; break; } // out of time: show the projects we have, flagged
+    let r;
+    try { r = await raceDeadline(() => jira(route`/rest/api/3/project/search?maxResults=100&startAt=${at}&orderBy=name`), deadline); } catch (e) {
+      if (e?.status === 401 || !out.length) throw e; // consent and a failed first page are reported; a later failure keeps the pages already read
+      partial = true; why = 'error'; break;
+    }
+    if (r === TIMEOUT) { partial = true; why = 'slow'; break; } // out of time: show the projects we have, flagged
     out.push(...(r.values ?? []));
     if (r.isLast || !r.values?.length) break;
     at += r.values.length;
   }
-  if (at >= 1000) partial = true; // stopped at the project cap, not at the last page
-  return { partial, projects: out.map((p) => ({ key: p.key, name: p.name })) };
+  if (at >= 1000) { partial = true; why = 'cap'; } // stopped at the project cap, not at the last page
+  return { partial, why, projects: out.map((p) => ({ key: p.key, name: p.name })) };
 }
 
 /** The delivery estimate needs both searches complete (the open backlog sets what is left to do); otherwise the actions carry no date and say why. */
@@ -115,7 +119,7 @@ export async function standup({ projectKey: p }) {
   if (!r.h) return UNAVAILABLE({ project: p, brief: ["We couldn't read the issues in time. Try again."] }, r.failed);
   const { h, o, d, now } = r;
   // Blockers from other projects are not in this project's finished search: look the finished ones up so their finish time counts.
-  const cross = d.unavailable ? { issues: [], complete: true } : await crossProjectDone(o.issues, d.issues, (k) => jira(route`/rest/api/3/issue/${k}?fields=summary,status,created,resolutiondate,statuscategorychangedate`), { deadline: now + BUDGET_MS });
+  const cross = d.unavailable ? { issues: [], complete: true } : await crossProjectDone(o.issues, d.issues, (k) => jira(route`/rest/api/3/issue/${k}?fields=summary,status,created,resolutiondate,statuscategorychangedate&expand=changelog`), { deadline: now + BUDGET_MS, now });
   const changesChecked = !d.unavailable && !d.truncated && cross.complete;
   const changes = recentChanges(o.issues, d.unavailable ? [] : [...d.issues, ...cross.issues], now);
   const stuck = h.stuck.slice(0, 3);
@@ -136,7 +140,8 @@ export async function flow({ projectKey: p }) {
   const deadline = Date.now() + BUDGET_MS;
   const [d, o] = await Promise.all([searchDone(p, 'changelog', deadline), searchOpen(p, 'changelog', deadline)]);
   if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p });
-  return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated }) };
+  const statuses = await raceDeadline(() => jira(route`/rest/api/3/status`), deadline).catch((e) => { if (e?.status === 401) throw e; return []; }); // the site's status list; without it the names are guessed
+  return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated, statuses: Array.isArray(statuses) ? statuses : [] }) };
 }
 
 export async function forecastDelivery({ projectKey: p, remaining }) {

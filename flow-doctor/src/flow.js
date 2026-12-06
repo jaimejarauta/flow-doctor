@@ -195,8 +195,9 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
   return { ...fc, throughputWeeksUsed: weeks };
 }
 
-export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false } = {}) {
-  const cats = categoryMap([...done, ...open]);
+/** `statuses`: the site's status list from Jira ({name, statusCategory}), so a workflow status no fetched issue sits in today still has its category. */
+export function flowReport(done, open, { now = Date.now(), remaining, doneTruncated = false, openTruncated = false, statuses = [] } = {}) {
+  const cats = new Map([...categoryMap(statuses.map((st) => ({ fields: { status: st } }))), ...categoryMap([...done, ...open])]);
   const stats = cycleStats(done, now, cats);
   const fc = forecastFor(done, open, { now, remaining, doneTruncated, openTruncated });
   const weeks = fc.throughputWeeksUsed;

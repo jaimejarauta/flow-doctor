@@ -2,6 +2,7 @@
 import { invoke, view, router } from '@forge/bridge';
 import { layout, radius } from './layout.js';
 import { pickerMessage } from './picker.js';
+import { headline, topSummary } from './headline.js';
 
 const W = 900, H = 560, SVG = 'http://www.w3.org/2000/svg';
 const STATE = { root: 'Root blocker', blocked: 'Blocked', clear: 'No open blocker', hidden: 'Hidden or unchecked', done: 'Done' };
@@ -42,7 +43,7 @@ function summaryText(project, g, top) {
   const parts = [`${plural(by('root'), 'root blocker')}`, `${by('blocked')} blocked`, `${by('clear')} with no open blocker`, `${by('hidden')} hidden or unchecked`, `${by('done')} done`];
   return [
     `Blocker web for ${project}: ${plural(g.nodes.length, 'issue')} with links. ${parts.join(', ')}.`,
-    top ? (top.freed ? `Clearing ${top.key} frees ${plural(top.freed, 'issue')}.` : `${top.key} frees nothing alone.`) : 'No root blocker frees any issue.',
+    topSummary(top),
     loops ? `${plural(loops, 'issue')} wait on each other in a loop.` : '',
     g.shown < g.total ? `Showing ${g.shown} of ${g.total} issues, and these counts cover the ${g.shown} shown.` : '',
   ].filter(Boolean).join(' ');
@@ -76,8 +77,7 @@ function draw(project, data, app) {
   app.replaceChildren();
   const top = g.nodes.find((n) => n.top && n.state === 'root');
   const text = summaryText(project, g, top);
-  const owner = top && (top.owner === 'UNASSIGNED' || !top.owner ? 'Nobody owns it.' : `Ask ${top.owner}.`);
-  app.appendChild(h('h1', {}, top ? (top.freed ? `Clear ${top.key} first. It frees ${plural(top.freed, 'issue')}. ${owner}` : `Clear ${[top.key, ...(top.together ?? [])].join(' and ')} first. ${top.together?.length ? `Neither frees anything alone: ${top.needsLine}. ${top.action}.` : `Neither frees anything alone, but the issues behind it need it. ${owner}`}`) : 'No single blocker stands out.'));
+  app.appendChild(h('h1', {}, headline(top)));
   const loops = g.nodes.filter((n) => n.loop).length;
   const sub = [`${plural(g.nodes.length, 'issue')} with blocker links in ${project}.`, loops ? `${plural(loops, 'issue')} wait on each other in a loop and need a link removed.` : '', g.shown < g.total ? `Showing ${g.shown} of ${g.total}.` : '', data.partial ? 'The read was partial, so issues may be missing.' : '', data.rankingSubset || data.traceTruncated ? 'Some chains were not followed to the end, so the first blocker named here may change.' : ''];
   app.appendChild(h('p', { class: 'sum' }, sub.filter(Boolean).join(' ')));
@@ -108,7 +108,7 @@ function draw(project, data, app) {
   const tip = h('div', { class: 'tip', hidden: '' });
   const nodeEls = new Map();
   const focus = (n) => {
-    const lit = new Set([n.key, ...(n.frees ?? [])]);
+    const lit = new Set([n.key, ...(n.together ?? []), ...(n.frees ?? [])]);
     svg.classList.add('focus');
     lit.forEach((k) => nodeEls.get(k)?.classList.add('lit'));
     for (const { e, el } of edgeEls) if (lit.has(e.from) && lit.has(e.to)) { el.classList.add('lit'); if (!e.done) el.setAttribute('marker-end', 'url(#arrow-lit)'); }
