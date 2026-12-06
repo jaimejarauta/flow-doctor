@@ -31,7 +31,7 @@ That is the answer: what to clear, who to ask, and what moves next. A root block
 
 It is built for AI assistants. Seven read-only tools run on the Atlassian MCP server, for Rovo and compatible MCP clients, as the signed-in user, with no API tokens. The app sends nothing outside Atlassian. The same data also appears on a **Flow health** project page in Jira and on a **Blocker map** page, which draws the issues that have blocker links and lights up what the top blocker would free.
 
-The main tool, `project-health`, returns up to three actions for today, stuck issues, possible duplicates and a health score. `standup-brief` turns it into short sentences for a spoken stand-up, with what became blocked or unblocked in the last 24 hours. The other tools trace one issue's blockers, find stuck or similar issues, measure flow and forecast delivery. Where a number is a scenario or an estimate, the answer says so.
+The main tool, `project-health`, returns up to three actions for today, stuck issues, possible duplicates and a health score. `standup-brief` turns it into short sentences for a spoken stand-up, with what became blocked or unblocked in the last 24 hours on issues that are still open. Where a number is a scenario or an estimate, the answer says so.
 
 ### How we built it
 Flow Doctor is a Forge app with one read-only scope. The blocker walk and the ranking run inside the Forge function, so the model gets a short answer instead of raw issues. The tests run offline, without a Jira site. The README explains the ranking, the delivery scenario and the forecast.
@@ -61,7 +61,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
 2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
-4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. Optional: move KEY-2 to Done, then refresh (refresh again if the old result shows). The blocked count drops to zero and the score rises to 100.
+4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project.
    Blocker map check: open **Blocker map** from the Apps menu in Jira's top bar and choose KEY. The headline reads "Clear KEY-2 first. It frees 2 issues. Nobody owns it." and KEY-2 is the ringed square. Hover it and KEY-1 and KEY-3 light up.
 5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview).
    1. A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool.
@@ -69,9 +69,10 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
    3. Connect Rovo Studio or an MCP client with the command and endpoint in the README's agent setup. Authorize in the browser and pick the same site.
    4. Ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
 6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blockers we could not check". Forecasts need Done issues from the last 84 days.
+7. Optional, last: move KEY-2 to Done, then refresh (refresh again if the old result shows). The Health tab now says "Nothing to unblock" and the score rises from 80 to 100. The map then has no highlighted root, which is correct.
 
 ## Third party / AI tools statement
-- Third party: four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit's dependency tree (`@forge/react`) and is not a direct dependency. No other runtime dependencies. No external services or LLM calls at runtime.
+- Third party: four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit's dependency tree (`@forge/react`) and is not a direct dependency. The Blocker map page is bundled from source and includes parts of lodash and tslib (licence texts in `flow-doctor/static/map/dist/THIRD_PARTY_NOTICES.txt`). No other runtime dependencies. No external services or LLM calls at runtime.
 - AI tools: AI coding assistants helped write the code and docs under our direction. The demo video voice is generated locally with the Kokoro-82M text-to-speech model (voice `af_heart`). No API keys are needed or committed.
 - Example data: the billing-migration chain in the video is an example from seed data. The `project-health` result in the video is real: raw output of the deployed app on our test project, trimmed to the fields shown. The Jira page in the video is a screenshot of the same project, not a screen recording.
 - Data: Flow Doctor stores no Jira data; the app has no external egress. An MCP client you connect receives the tool results you request and applies its own policy (PRIVACY.md).

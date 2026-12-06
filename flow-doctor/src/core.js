@@ -189,6 +189,15 @@ export const categoryMap = (issues) => {
   return m;
 };
 
+/** Whether a status change item moved the issue into a done status: true, false, or null when we cannot place the status it went to. */
+function statusIsDone(x, cats) {
+  const name = str(x.toString) ?? '';
+  const cat = x.to != null && cats.has(`id:${x.to}`) ? cats.get(`id:${x.to}`) : cats.get(`name:${name}`);
+  if (cat) return cat === 'done';
+  if (DONE_NAME.test(name)) return true;
+  return BACKLOG_NAME.test(name) || /^(in progress|doing|review|testing)/i.test(name) ? false : null;
+}
+
 /**
  * A blocker's state when the window began: 'done', 'open' or 'unknown'. Read from the status it left in its first status change inside the window
  * (by status id and Jira category, else a familiar name), or its current state when it did not change. A status we cannot place is 'unknown', never a guess.
@@ -269,13 +278,18 @@ export function recentChanges(open, done, now = Date.now(), hours = 24, { status
     }
     if (before.length === now_.length && before.every((k) => now_.includes(k))) continue; // the same blockers stand: nothing changed
     if (added.length && (removed.length || finished.length)) {
-      // Replay the edits and finishes in order: it was briefly unblocked only if the blocker set was empty at some moment.
-      const set = new Set(before), evs = [...byBlocker.values()].flat().map((x) => ({ at: x.at, add: x.added, del: x.removed }));
-      for (const [k, v] of info) if (v.finished) evs.push({ at: v.fin, del: k });
+      // Replay link edits and blocker status changes together, in order: it was briefly unblocked only if no linked blocker stood open at some moment.
+      const linked = new Set(before), finishedNow = new Set(pick((v) => v.stateBefore === 'done'));
+      const evs = [...byBlocker.values()].flat().map((x) => ({ at: x.at, k: x.added ?? x.removed, link: Boolean(x.added) }));
+      for (const [k, v] of info) {
+        const ch = (cache.get(k)?.changelog?.histories ?? []).filter((h) => Date.parse(h.created) >= since).flatMap((h) => (h.items ?? []).filter((x) => x.field === 'status').map((x) => ({ at: Date.parse(h.created), k, done: statusIsDone(x, cats) })));
+        if (ch.some((e) => e.done != null)) evs.push(...ch.filter((e) => e.done != null));
+        else if (v.finished) evs.push({ at: v.fin, k, done: true });
+      }
       let gap = false;
-      for (const l of evs.sort((x, y) => x.at - y.at)) {
-        if (l.add) set.add(l.add); else set.delete(l.del);
-        if (!set.size) gap = true;
+      for (const e of evs.sort((x, y) => x.at - y.at)) {
+        if ('link' in e) { if (e.link) linked.add(e.k); else linked.delete(e.k); } else if (e.done) finishedNow.add(e.k); else finishedNow.delete(e.k);
+        if (![...linked].some((k) => !finishedNow.has(k))) gap = true;
       }
       stillBlocked.push({ issue: i.key, reason: gap ? `it was briefly unblocked: it waited on ${label(before)}, then waited on nothing, and now waits on ${label(now_)}` : `it stayed blocked: it waited on ${label(before)} and now waits on ${label(now_)}` });
       continue;
@@ -589,7 +603,7 @@ async function pool(items, n, fn) {
 }
 
 /** Project health: what to do today, the score with its breakdown, and the evidence behind both. `deadline` (ms epoch) bounds lookups and tracing; past it the result is flagged `timedOut`. */
-export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10, deadline = Date.now() + 20000, lookupLimit = 30, concurrency = 5, nodeBudget = 60, impact = null, impactWhy } = {}) { // impact(freedCount, holdDays) -> days | null, supplied by the caller (needs finished-issue history)
+export async function healthReport(issues, getIssue, { minDays = 7, now = Date.now(), traceLimit = 10, deadline = Date.now() + 20000, lookupLimit = 30, concurrency = 5, nodeBudget = 60, impact = null, impactWhy, impactSmall = false } = {}) { // impact(freedCount, holdDays) -> days | null, supplied by the caller (needs finished-issue history)
   const open = issues.filter((i) => !isDone(i));
   // Confirmed ages only: truncated or missing history is reported as coverage, never scored as stuck.
   const stuck = stuckReport(open, minDays, now);
@@ -764,7 +778,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
     const own = !root.together.length && !root.afterFrees; // a group or a later action has no estimate of its own: the figure would be the lead blocker's alone
     const days = impact && !impactWhy && own && root.frees.length && hold != null && hold >= 7 ? impact(root.frees.length, hold, byKey.has(root.key)) : null; // under a week stuck: nothing honest to estimate
     root.deliveryImpactDays = days == null ? null : Math.round(days);
-    root.deliveryImpactCaveat = days == null ? `No date estimate: ${impactWhy ?? (!own ? 'it depends on other actions, so there is no estimate for this one alone' : hold == null ? 'we need a confirmed idle time for this blocker' : hold < 7 ? 'this blocker has not been stuck for a week yet' : 'the simulation found no finished issues to draw on, or its finish dates fell beyond two years')}.` : days === 0 ? 'In this scenario clearing it does not move the finish date by a whole week.' : CAVEAT;
+    root.deliveryImpactCaveat = days == null ? `No date estimate: ${impactWhy ?? (!own ? 'it depends on other actions, so there is no estimate for this one alone' : hold == null ? 'we need a confirmed idle time for this blocker' : hold < 7 ? 'this blocker has not been stuck for a week yet' : 'the simulation found no finished issues to draw on, or its finish dates fell beyond two years')}.` : days === 0 ? 'In this scenario clearing it does not move the finish date by a whole week.' : impactSmall ? `${CAVEAT} Few finished issues so far, so treat it as rough.` : CAVEAT;
   }
   const dupAll = duplicateSuspects(open, Infinity);
   const links3 = suggestedLinks(open);

@@ -92,7 +92,8 @@ export function impactSetup(o, d, now) {
   if (o.truncated) return { impact: null, impactWhy: 'the open search was cut, so the size of the backlog is unknown' };
   if (d.unavailable || d.truncated) return { impact: null, impactWhy: d.unavailable ? 'we could not read the finished issues' : 'the finished-issue search was cut' };
   const weekly = weeklyThroughput(d.issues, throughputWeeks(d.issues, d.truncated, now, o.issues), now);
-  return { impact: (freed, hold, blockerInBacklog) => unblockImpact(weekly, o.issues.length, freed, hold, { blockerInBacklog }) };
+  const small = d.issues.length < 8 || weekly.filter((x) => x > 0).length < 4 || weekly.length < 4; // same test as the main forecast
+  return { impact: (freed, hold, blockerInBacklog) => unblockImpact(weekly, o.issues.length, freed, hold, { blockerInBacklog }), impactSmall: small };
 }
 
 // Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.
@@ -104,8 +105,8 @@ async function healthData(p, days, standup = false) {
   // description is read only here, to find missing links
   const [o, d, statuses, linkTypes] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, standup ? 'changelog' : undefined, deadline), standup ? site(route`/rest/api/3/status`) : null, standup ? site(route`/rest/api/3/issueLinkType`) : null]);
   if (o.unavailable) return { failed: o.error };
-  const { impact, impactWhy } = impactSetup(o, d, now);
-  const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, now });
+  const { impact, impactWhy, impactSmall } = impactSetup(o, d, now);
+  const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, impactSmall, now });
   return { o, d, h, now, statuses, linkTypes };
 }
 
@@ -129,7 +130,7 @@ export async function standup({ projectKey: p }) {
   const stuck = h.stuck.slice(0, 3);
   const partial = o.truncated || h.timedOut;
   const brief = standupBrief({ ...h, partial }, changes, { changesChecked });
-  return { project: p, partial: partial || !changesChecked, brief, actions: h.today, changes, stuck, score: h.score, openCount: h.openCount };
+  return { project: p, partial: partial || !changesChecked || changes.unverified.length > 0, brief, actions: h.today, changes, stuck, score: h.score, openCount: h.openCount };
 }
 
 // Done-issue history is limited to 84 days and 5 pages of 100; a capped search is flagged `partial` rather than silently shortened.

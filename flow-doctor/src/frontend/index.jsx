@@ -175,7 +175,7 @@ const StuckIssues = ({ data }) => (
           { content: <Text>{s.nudge}</Text> },
         ])}
       />
-    ) : <Text>{data.partial ? 'Nothing in the part we read has sat in one status that long.' : data.unknownAgeCount > 0 ? `Nothing we could date has sat in one status that long. ${plural(data.unknownAgeCount, 'issue')} ${data.unknownAgeCount === 1 ? 'has' : 'have'} no complete history, so the age is unknown.` : 'Nothing has sat in one status that long.'}</Text>}
+    ) : <Text>{data.partial ? 'Nothing in the part we read has sat in one status that long.' : data.unknownAgeCount > 0 ? `Nothing we could date has sat in one status that long. ${plural(data.unknownAgeCount, 'issue')} ${data.unknownAgeCount === 1 ? 'has' : 'have'} no complete history, so the age is unknown.` : 'No started work has been idle that long.'}</Text>}
   </Stack>
 );
 
@@ -210,7 +210,7 @@ const Metrics = ({ f }) => (f.sample ? (
     <Heading size="medium">How long work takes</Heading>
     <Inline space="space.150" shouldWrap>
       <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
-      <Stat label="Flow efficiency, estimated" value={`${f.flowEfficiencyPct}%`} hint="from status names: time not in a waiting status" />
+      <Stat label="Flow efficiency, estimated" value={f.flowEfficiencyPct == null ? 'Unavailable' : `${f.flowEfficiencyPct}%`} hint="from status names: time not in a waiting status" />
       <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart + f.excludedNoCompletion ? `${f.excludedUnknownStart + f.excludedNoCompletion} skipped: start or finish unknown` : 'finished, last 12 weeks'} />
     </Inline>
     <Table
@@ -246,10 +246,10 @@ const Aging = ({ f }) => (
 const Forecast = ({ fc, weeksUsed }) => {
   if (fc.error) return <Text>{fc.error}</Text>;
   if (fc.remaining === 0) return <Text>Nothing is open, so there is nothing to forecast.</Text>;
-  const when = (d) => d ?? `after ${fc.horizonWeeks} weeks`;
+  const when = (d) => d ?? 'beyond the forecast window';
   return (
     <Stack space="space.100">
-      <Heading size="medium">{`Likely done by ${when(fc.confidence?.p85)}`}</Heading>
+      <Heading size="medium">{fc.confidence?.p85 ? `Likely done by ${fc.confidence.p85}` : 'Likely done: beyond the forecast window'}</Heading>
       <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If the team keeps this pace and adds no work, the {plural(fc.remaining, 'open issue')} should be done by the dates below. Each row is the share of simulated runs that finish by then.</Text>
       {fc.estimated && <SectionMessage appearance="warning" title="History was cut"><Text>The search for finished issues stopped at its limit, so this uses only the most recent weeks. The dates may be too optimistic.</Text></SectionMessage>}
       {fc.sample.small && !fc.estimated && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or active weeks. Treat these dates as rough.</Text></SectionMessage>}
@@ -305,7 +305,7 @@ const App = () => {
               <Duplicates rows={h.duplicates} total={h.duplicateCount} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <Text>To see the blocker web, open Apps, then Blocker map. It shows up to 150 issues and says when it is cut.</Text>
-              <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history of started work counts toward stuck.{h.backlogIdleCount > 0 && ` ${plural(h.backlogIdleCount, 'unstarted issue')} in To Do ${h.backlogIdleCount === 1 ? 'has' : 'have'} waited past the threshold: worth a backlog review, not counted as stuck.`}{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
+              <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history of started work counts toward stuck.{h.backlogIdleCount > 0 && ` ${plural(h.backlogIdleCount, 'issue')} currently in To Do ${h.backlogIdleCount === 1 ? 'has' : 'have'} waited past the threshold: worth a backlog review, not counted as stuck.`}{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
             </Stack>
           )}</Loaded>
         </TabPanel>
