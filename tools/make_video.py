@@ -126,7 +126,7 @@ def render(D, tl, stills):
     its pixels: its own <section>, the shared CSS and JS, the data (with the capture's hash), its timings and captions."""
     page = PAGE.read_text(); block = r'<section class="scene" id="(\w+)">.*?</section>'
     shared = re.sub(block, "", page, flags=re.S); sect = {m[1]: m[0] for m in re.finditer(block, page, re.S)}
-    seg = {n: CACHE / "scenes" / f"{VER}-{n}-{digest(shared, sect[n], D, sc['dur'], sc['beats'], W, H, FPS, ZOOM)}.mp4" for n, sc in tl.items()}
+    seg = {n: CACHE / "scenes" / f"{VER}-{n}-{digest(shared, sect[n], D, sc['dur'], sc['beats'], W, H, FPS, ZOOM, HOLD_AT, HOLD_FOR)}.mp4" for n, sc in tl.items()}
     todo = [n for n in tl if stills or not seg[n].exists()]
     print("render:", ", ".join(todo) or "nothing, every scene is cached", flush=True)
     if not todo: return seg
@@ -157,12 +157,16 @@ VIDEO = {"assistant": MCP}  # scenes that are a recorded clip: only the captions
 ZOOM = "crop=1560:877:0:0,scale=1920:1080"  # the terminal text sits top-left and is small: enlarge it, keeping the last line above the captions
 
 
+HOLD_AT, HOLD_FOR = 8.5, 2.0  # the clip waits 2 s before the "jira move" step, so "We mark that review as done" is spoken as it appears
+
+
 def render_video(name, sc, out, pg):
     """Caption images from the page (transparent), laid over the clip by ffmpeg. The clip is sped up to fit the scene, or its last frame is held."""
     pg.evaluate("() => { document.getElementById('stage').style.background = 'none'; document.body.style.background = 'none'; document.documentElement.style.background = 'none' }")
     imgs, cmd, fx, last = [], [FFMPEG, "-y", "-loglevel", "error", "-i", str(VIDEO[name])], [], "v"
     clipd = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(VIDEO[name])]))
-    speed = max(1.0, clipd / sc["dur"]); fx.append(f"[0:v]setpts=PTS/{speed:.5f},{ZOOM},tpad=stop_mode=clone:stop_duration=30,format=yuv420p[v0]"); last = "v0"
+    speed = max(1.0, (clipd + HOLD_FOR) / sc["dur"]); fx.append(f"[0:v]split[p][q];[p]trim=end={HOLD_AT},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={HOLD_FOR}[p1];[q]trim=start={HOLD_AT},setpts=PTS-STARTPTS[q1];"
+              f"[p1][q1]concat=n=2:v=1:a=0,setpts=PTS/{speed:.5f},{ZOOM},tpad=stop_mode=clone:stop_duration=30,format=yuv420p[v0]"); last = "v0"
     for i, b in enumerate(sc["beats"]):
         pg.evaluate("([s, t]) => render(s, t)", [name, (b["t0"] + b["t1"]) / 2]); f = B / f"{name}_cap{i}.png"
         pg.locator("#cap").screenshot(path=str(f), omit_background=True); box = pg.locator("#cap").bounding_box(); imgs += ["-i", str(f)]
