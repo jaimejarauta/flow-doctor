@@ -2,34 +2,23 @@
 
 Assign an owner to the security review today. It frees 2 issues.
 
-That is the answer Flow Doctor gives a Jira team: who to ask, and what moves next. The example is the three-ticket project in the two-minute check below, and `npm test` checks it. It is a Forge app built for AI assistants. It runs as seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or compatible MCP clients. It also has a **Flow health** project page for people who do not use an agent. It runs as the signed-in user inside Atlassian, with no API tokens. The app sends nothing outside Atlassian. An MCP client you connect receives the results it asks for.
-
-The page looks like Jira. It uses UI Kit components and Atlassian design tokens, with status in lozenges and data in plain tables.
+That is the answer Flow Doctor gives a Jira team: who to ask, and what moves next. It is a Forge app with seven read-only MCP tools (`rovo:mcp`), so it works from Rovo or any compatible MCP client, and a **Flow health** project page for people who do not use an agent. It runs as the signed-in user, with no API tokens, and sends nothing outside Atlassian.
 
 ## What you get
 
-Ask `project-health` and the first thing back is up to three actions. Each has an owner, a reason and the issues it frees:
+Ask `project-health` and you get up to three actions, each with an owner and the issues it frees:
 
 ```
 Fix FR-2 today. It frees 2 issues. Nobody owns it.
 ```
 
-That is the real output for the three-ticket fixture in `flow-doctor/fixtures/first-run.json`. On a project with history the same line can also carry a delivery scenario and the age of the links, as described next. The JSON carries the facts as fields: `unblocks`, `downstream`, `issueDaysWaiting`, `deliveryImpactDays` and `deliveryImpactCaveat`. When several blockers are needed together, it also carries `jointFrees` and `needsLine`.
+That is the real output for the three-ticket example in `flow-doctor/fixtures/first-run.json`, and `npm test` checks it. The same call returns root blockers, stuck issues, possible duplicates, missing links and a health score from 0 to 100. `standup-brief` turns the same view into short sentences to read at stand-up; the **Stand-up** tab shows them too.
 
-Two numbers come with a plain rule.
+Many tools draw blocker chains, and many forecast delivery. We join the two: from the chain we pick one root blocker, name its owner, and estimate what clearing it does to the delivery date. The **Blocker map** page (Jira Apps menu) draws up to 150 linked issues; hover the top root blocker to light up what it frees.
 
-- **Issue-days of link age.** An issue "frees" when the blocker is its only open blocker. For each issue behind a blocker we count the days since its link to the blocker chain was added, as the changelog shows. This is the age of the links, not proof of time spent blocked: the blocker may have been Done for part of it. With no link event, the age is unknown and the line says so. This number breaks ties between blockers.
-- **Delivery impact.** It is a scenario in whole weeks, and it assumes all other open work is ready to start. We run the same seeded forecast twice. In one run the freed issues join the work queue now. In the other they join after the blocker has been stuck about as long again as it already has. The gap is how much sooner the 85% date comes. It is often 0: with plenty of other ready work, the 85% date does not move by a whole week. A blocker in the same project is counted as finished the moment it is cleared, never as queued work. There is no estimate (`null`, with the reason) when the blocker has been stuck under a week, when its idle time is unknown, or when the open or finished-issue search was cut.
+How each number is counted, and what the app cannot see, is in [docs/LIMITS.md](docs/LIMITS.md).
 
-The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost. It also returns `suggestedLinks`: open issues whose summary or description names another open issue with no link between them, such as "D-12 mentions D-4, but they are not linked".
-
-`standup-brief` is the same view for a spoken stand-up. One call returns the actions, the issues that became blocked or unblocked in the last 24 hours, and the top stuck issues, as short sentences in `brief`. The **Stand-up** tab on Flow health shows the same sentences, so a team without an agent can read them at stand-up.
-
-## How it differs
-
-Many tools draw blocker chains, and many forecast delivery. We join the two. From the chain we pick one root blocker, name its owner, and estimate what clearing it does to the delivery date.
-
-**Blocker map.** The **Blocker map** page, in the Jira Apps menu, draws the issues that have blocker links, up to 150, as circles (root blockers are squares): bigger shapes free more issues, loops are red, and hovering the top root lights up what it frees. It is bundled locally with no CDN and no external calls, and it has a table view; rebuild it with `npm run build` in `flow-doctor/`.
+## The seven tools
 
 | Tool | Answers |
 |---|---|
@@ -105,29 +94,12 @@ How flow metrics are computed:
 - Work starts at the first status that is not backlog. Issues with no known start are left out of cycle stats, and the excluded count is reported.
 - "Done" means the Done status category, so issues without a Resolution count.
 - Done issues with no completion time are left out (`excludedNoCompletion`).
-- Waiting time follows one rule. A status counts as waiting if its name looks like blocked, waiting, hold, pending, review or queue (also the common Spanish words), or if it is a backlog status such as Backlog, To Do, Por hacer, Pendiente, Open or Triage. When an issue is sitting in a status now, Jira tells us that status's category, and the category wins over the name. Jira's status list is read for the whole site and matched by status id, so a status no issue sits in today, and two statuses with one name, are classified correctly. If that list cannot be read, or a status has no category and no familiar name, it counts as work, and the report lists it in `unclassifiedStatuses` and the Flow tab says so. The statuses counted as waiting are listed in `waitingStatuses` and under the status table on the Flow and forecast tab. There is no per-site setting, so flow efficiency is an estimate from status names, not measured working time: a review status counts as waiting even while someone reviews, and a custom approval step counts as work.
+- Waiting time follows one rule. A status counts as waiting if its name looks like blocked, waiting, hold, pending, review or queue (also the common Spanish words), or if it is a backlog status such as Backlog, To Do, Por hacer, Pendiente, Open or Triage. When an issue is sitting in a status now, Jira tells us that status's category, and the category wins over the name. Jira's status list is read for the whole site and matched by status id, so a status no issue sits in today, and two statuses with one name, are classified correctly. If that list cannot be read, or a status has no category and no familiar name, it counts as work, and the report lists it in `unclassifiedStatuses` and How we count on the Flow tab says so. The statuses counted as waiting are listed in `waitingStatuses` and under How we count on the Flow and forecast tab. There is no per-site setting, so flow efficiency is an estimate from status names, not measured working time: a review status counts as waiting even while someone reviews, and a custom approval step counts as work.
 - The forecast resamples weekly throughput and returns the weeks it used (`throughputWeeksUsed`, at most 12). The window starts at the oldest created issue it fetched, so a young project gets no empty weeks. Dates hold only if throughput stays like that sample and scope is fixed. A run that does not finish within two years has a null date.
 
 ## Size of the answer
 
 On our 74-issue NOVA test project, the project-health answer is about 8 KB, while the issue and history data it is worked out from is about 53 KB, so the assistant reads the answer, not the raw data. Run `npm run bench` in `flow-doctor` to check; it is offline and counts only the fields Flow Doctor asks Jira for, so a plain Jira client would read more.
-
-## Limits
-
-- Read-only. One scope: `read:jira-work`. We built no write action because we could not verify how `rovo:mcp` confirms writes.
-- Each search reads at most 5 pages of 100 issues, and finished work from the last 84 days. A capped search is flagged `partial`.
-- The delivery impact is an estimate from one simple model (see above). The 24-hour changes come from link edits in changelogs, from blockers finished in that time, and from blockers reopened in it. A blocker's state at the start of the window is read from the status it left in its first status change in the window, placed by status id and the category in the site's status list, else by a familiar name or a cleared Resolution. A status we cannot place makes the change unconfirmed. Each issue is reported once per brief: its blockers at the start are compared with its blockers now, and every change to it is named in that one line. A blocker that cannot be read is never counted as open or done; changes that depend on it are listed as unconfirmed. For blockers in other projects, up to 10 that are linked now, or whose link changed in the window, are looked up one by one; the brief says when the check was incomplete. A move into a Blocked status is not detected. `suggestedLinks` reads only the fetched open issues and their descriptions. It misses keys of issues outside that set.
-- When the search for finished issues is cut, the forecast carries `estimated: true` and the small-sample warning. It then uses only the most recent weeks and can look too optimistic.
-- Capped lists return `total`, `returned` and `truncated`, and the panel shows "N of M".
-- `project-health` follows the chains of up to 10 blocked issues with its request budget, starting behind the blockers that free the most. Chains already fetched cost nothing. When some chain is not followed to the end, `rankingSubset` is true and the panel says so.
-- Blockers are links of type Blocks, or any type whose inward label reads "is blocked by". Changelog lines are read in English, in the inward label the issue's own links carry, and, for the stand-up, in the inward label of every block link type on the site, so a renamed label works even after the last link is removed. Other custom types, such as "depends on", are not detected.
-- Only started work counts as stuck. Unstarted tickets (To Do category) idle past the threshold are listed apart as `backlogIdle`, for triage, and do not lower the score or become actions.
-- Ages come in three kinds. Complete history gives a confirmed age, used for the stuck list and the score. An empty history counts from creation. Truncated history gives only an upper bound, listed apart as `possiblyStuck` with `maxDays`. Missing history gives no age (`null`). The last two are left out of cycle statistics and still count as open. `historyCoverage` shows the split.
-- A blocker is read from the fetched issue first, then from the status in the link. Unknown blockers are looked up, at most 30, five at a time. A blocker the user cannot see, or that was not looked up, is reported as unverified. It is not counted as blocking, and its dependent is never offered as an issue with no open blocker.
-- Searching and lookups stop after 18 seconds (a single `trace-blockers` call after 15), and the result comes back with `partial: true`. Jira cuts a call off at 25 seconds.
-- A reopened issue's cycle time leaves out the time it sat Done. Done statuses are recognised by their Jira category, matched by status id through the site's status list. If that list cannot be read, they are matched by name (Done, Closed, Resolved, Completed, Released, Cancelled, Won't do, Rejected) plus the issue's own Done status. An issue created straight in Done has no work start and is excluded.
-- Duplicate detection compares words, not meaning. A person confirms.
-- `rovo:mcp` is in preview. Each site needs an admin to turn the tools on.
 
 ## Contributor setup (your own copy)
 
@@ -149,6 +121,7 @@ This is expected, not a bug in your copy. Keep the `app.rovo` block. Atlassian r
 cd flow-doctor
 npm ci
 npm test                       # offline
+npm run build                  # Blocker map page, bundled locally (no CDN)
 forge login
 forge register                 # new app id: rewrites app.id in manifest.yml
 forge lint
