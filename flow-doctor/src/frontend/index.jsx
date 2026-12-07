@@ -45,15 +45,24 @@ const Loaded = ({ title, state, retry, children }) => {
   return children(state.data);
 };
 
-// One message per cause, each with the counts actually fetched.
-const Partial = ({ search, trace, subset, cycle }) => (search || trace || subset || cycle) && (
-  <SectionMessage appearance="warning" title="Partial data">
-    {search && <Text>{search}</Text>}
-    {subset && <Text>Actions and root blockers come from the {subset.traced} of {subset.total} blocked issues whose chains we could follow to the end; issues behind the blockers that free the most are followed first. Frees counts all fetched issues; Downstream counts only the followed ones.</Text>}
-    {trace && <Text>Some blocker chains could not be followed to the end: a limit was reached or a lookup failed.</Text>}
-    {cycle && <Text>Some blocked issues wait on each other in a loop. Break one "is blocked by" link.</Text>}
-  </SectionMessage>
-);
+// Every caveat lives here, closed by default, so the page itself stays short.
+const HowWeCount = ({ children }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <Stack space="space.100">
+      <Inline><Button appearance="subtle" onClick={() => setOpen(!open)}>{open ? 'Hide how we count' : 'How we count'}</Button></Inline>
+      {open && <Stack space="space.100">{children}</Stack>}
+    </Stack>
+  );
+};
+
+// One short line on the page; the details, with the counts actually fetched, go in How we count.
+const PartialNote = ({ show }) => (show ? <SectionMessage appearance="warning"><Text>Partial read: some counts may be low. See How we count.</Text></SectionMessage> : null);
+const partialDetails = ({ search, trace, subset }) => [
+  search,
+  subset && `Actions and root blockers come from the ${subset.traced} of ${subset.total} blocked issues whose chains we could follow to the end; issues behind the blockers that free the most are followed first. Frees counts all fetched issues; Downstream counts only the followed ones.`,
+  trace && 'Some blocker chains could not be followed to the end: a limit was reached or a lookup failed.',
+].filter(Boolean).map((t) => <Text key={t}>{t}</Text>);
 
 const Owner = ({ name }) => (name === 'UNASSIGNED' ? <Lozenge appearance="removed">Unassigned</Lozenge> : <Text>{name}</Text>);
 const Age = ({ days, estimated }) => <Text>{days == null ? 'unknown' : `${estimated ? 'at most ' : ''}${days}d`}</Text>;
@@ -100,8 +109,7 @@ const UnblockToday = ({ h }) => {
           </Inline>
           <Text><Strong>{first.ownerLine ?? owns(first)}</Strong></Text>
           {first.needsLine && <Text>{first.needsLine}.</Text>}
-          <Text>{first.why}</Text>
-          {first.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(first.deliveryImpactDays, 'day')} sooner in this scenario. {first.deliveryImpactCaveat}</Text>}
+          <Text>{first.freesLine ?? first.why}</Text>
         </Stack>
       </Box>
       {rest.length > 0 && (
@@ -131,7 +139,7 @@ const ScoreBreakdown = ({ score, parts }) => (
   <Stack space="space.100">
     <Heading size="medium">Health score</Heading>
     <ProgressBar value={score / 100} appearance={score >= 75 ? 'success' : 'default'} />
-    <Text>{reason(parts)} Each factor is the share of open issues affected. Issues with unknown age are never counted as stuck.</Text>
+    <Text>{reason(parts)}</Text>
   </Stack>
 );
 
@@ -210,7 +218,7 @@ const Metrics = ({ f }) => (f.sample ? (
     <Heading size="medium">How long work takes</Heading>
     <Inline space="space.150" shouldWrap>
       <Stat label="Cycle time, median" value={`${f.cycleDays.p50}d`} hint={`p85 ${f.cycleDays.p85}d, p95 ${f.cycleDays.p95}d`} />
-      <Stat label="Flow efficiency, estimated" value={f.flowEfficiencyPct == null ? 'Unavailable' : `${f.flowEfficiencyPct}%`} hint="from status names: time not in a waiting status" />
+      <Stat label="Flow efficiency, estimated" value={f.flowEfficiencyPct == null ? 'Unavailable' : `${f.flowEfficiencyPct}%`} />
       <Stat label="Sample" value={String(f.sample)} hint={f.excludedUnknownStart + f.excludedNoCompletion ? `${f.excludedUnknownStart + f.excludedNoCompletion} skipped: start or finish unknown` : 'finished, last 12 weeks'} />
     </Inline>
     <Table
@@ -221,11 +229,16 @@ const Metrics = ({ f }) => (f.sample ? (
         { content: <Text>{s.pct}%</Text> },
       ])}
     />
-    <Text>Flow efficiency is an estimate from status names, not measured working time. {f.waitingStatuses?.length ? `Counted as waiting here: ${f.waitingStatuses.join(', ')}.` : 'No status here was counted as waiting.'} Every other status counts as work, even when people are waiting in it (an approval step, say), and time in a review status counts as waiting even while someone reviews.</Text>
-    <Text>The waiting rule: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira (also the common Spanish words, such as pendiente or por hacer).</Text>
-    {f.unclassifiedStatuses?.length > 0 && <Text>We could not tell whether {f.unclassifiedStatuses.join(', ')} {f.unclassifiedStatuses.length === 1 ? 'is' : 'are'} waiting or work, so {f.unclassifiedStatuses.length === 1 ? 'it counts' : 'they count'} as work. Efficiency and cycle times may be too high{f.partial?.statusesUnread ? ' because the status list could not be read' : ''}.</Text>}
   </Stack>
 ) : <NoHistory />);
+
+const FlowNotes = ({ f }) => (
+  <>
+    {f.sample > 0 && <Text>Flow efficiency is an estimate from status names, not measured working time. {f.waitingStatuses?.length ? `Counted as waiting here: ${f.waitingStatuses.join(', ')}.` : 'No status here was counted as waiting.'} Every other status counts as work, even when people are waiting in it (an approval step, say), and time in a review status counts as waiting even while someone reviews.</Text>}
+    {f.sample > 0 && <Text>The waiting rule: names with blocked, wait, hold, pending, review or queue, and statuses in the "To Do" category, as listed by Jira (also the common Spanish words, such as pendiente or por hacer).</Text>}
+    {f.unclassifiedStatuses?.length > 0 && <Text>We could not tell whether {f.unclassifiedStatuses.join(', ')} {f.unclassifiedStatuses.length === 1 ? 'is' : 'are'} waiting or work, so {f.unclassifiedStatuses.length === 1 ? 'it counts' : 'they count'} as work. Efficiency and cycle times may be too high{f.partial?.statusesUnread ? ' because the status list could not be read' : ''}.</Text>}
+  </>
+);
 
 const Aging = ({ f }) => (
   <Stack space="space.100">
@@ -243,16 +256,24 @@ const Aging = ({ f }) => (
   </Stack>
 );
 
-const Forecast = ({ fc, weeksUsed }) => {
+const ForecastNotes = ({ fc, weeksUsed }) => (fc.error || !fc.remaining ? null : (
+  <>
+    <Text>The forecast uses {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If the team keeps this pace and adds no work, the {plural(fc.remaining, 'open issue')} should be done by those dates. Each row is the share of simulated runs that finish by then.</Text>
+    {fc.estimated && <Text>The search for finished issues stopped at its limit, so the forecast uses only the most recent weeks. The dates may be too optimistic.</Text>}
+    {fc.sample.small && !fc.estimated && <Text>Few finished issues or active weeks: treat the dates as rough.</Text>}
+  </>
+));
+
+const Forecast = ({ fc }) => {
   if (fc.error) return <Text>{fc.error}</Text>;
   if (fc.remaining === 0) return <Text>Nothing is open, so there is nothing to forecast.</Text>;
   const when = (d) => d ?? 'beyond the forecast window';
   return (
     <Stack space="space.100">
-      <Heading size="medium">{fc.confidence?.p85 ? `Likely done by ${fc.confidence.p85}` : 'Likely done: beyond the forecast window'}</Heading>
-      <Text>Based on {plural(fc.sample.completed, 'finished issue')} in {fc.sample.nonzeroWeeks} of the last {plural(weeksUsed, 'week')}. If the team keeps this pace and adds no work, the {plural(fc.remaining, 'open issue')} should be done by the dates below. Each row is the share of simulated runs that finish by then.</Text>
-      {fc.estimated && <SectionMessage appearance="warning" title="History was cut"><Text>The search for finished issues stopped at its limit, so this uses only the most recent weeks. The dates may be too optimistic.</Text></SectionMessage>}
-      {fc.sample.small && !fc.estimated && <SectionMessage appearance="warning" title="Small sample"><Text>Few finished issues or active weeks. Treat these dates as rough.</Text></SectionMessage>}
+      <Inline space="space.100" alignBlock="center">
+        <Heading size="medium">{fc.confidence?.p85 ? `Likely done by ${fc.confidence.p85}` : 'Likely done: beyond the forecast window'}</Heading>
+        {(fc.estimated || fc.sample.small) && <Lozenge appearance="moved">rough</Lozenge>}
+      </Inline>
       <Table
         head={['Share of runs', 'Done by (UTC)', 'Weeks']}
         rows={[['Half (50%)', 'p50'], ['Most (85%)', 'p85'], ['Nearly all (95%)', 'p95']].map(([label, p]) => [
@@ -300,24 +321,36 @@ const App = () => {
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.300">
               <UnblockToday h={h} />
-              <Partial search={h.partial && `The read stopped early, after ${h.fetched} open issues: a search limit was reached or a lookup failed. Counts may be low.`} trace={h.traceTruncated} cycle={h.cycle} subset={h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount }} />
+              {h.cycle && h.today.length > 0 && <Text>Some blocked issues wait on each other in a loop. Break one "is blocked by" link.</Text>}
+              <PartialNote show={h.partial || h.traceTruncated || h.rankingSubset} />
               <RootBlockers roots={h.rootBlockers} hidden={h.restrictedBlockers} cut={h.partial || h.traceTruncated || h.timedOut} />
               <StuckIssues data={h} />
               <SuggestedLinks data={h} />
               <Duplicates rows={h.duplicates} total={h.duplicateCount} />
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
-              <Text>To see the blocker web, open Apps, then Blocker map. It shows up to 150 issues and says when it is cut.</Text>
-              <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history of started work counts toward stuck.{h.backlogIdleCount > 0 && ` ${plural(h.backlogIdleCount, 'issue')} currently in To Do ${h.backlogIdleCount === 1 ? 'has' : 'have'} waited past the threshold: worth a backlog review, not counted as stuck.`}{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
+              <HowWeCount>
+                {h.today[0]?.freesLine && <Text>{h.today[0].why}</Text>}
+                {h.today[0]?.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(h.today[0].deliveryImpactDays, 'day')} sooner if {h.today[0].issue} is cleared. This is a scenario, not a forecast. {h.today[0].deliveryImpactCaveat}</Text>}
+                {partialDetails({ search: h.partial && `The read stopped early, after ${h.fetched} open issues: a search limit was reached or a lookup failed. Counts may be low.`, trace: h.traceTruncated, subset: h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount } })}
+                <Text>The score: each factor is the share of open issues affected. Issues with unknown age are never counted as stuck.</Text>
+                <Text>Based on {plural(h.openCount, 'open issue')}. Status history is complete for {h.historyCoverage.complete}, cut short for {h.historyCoverage.truncated} and missing for {h.historyCoverage.missing}; only complete history of started work counts toward stuck.{h.backlogIdleCount > 0 && ` ${plural(h.backlogIdleCount, 'issue')} currently in To Do ${h.backlogIdleCount === 1 ? 'has' : 'have'} waited past the threshold: worth a backlog review, not counted as stuck.`}{h.unverifiedBlockedCount > 0 && ` ${plural(h.unverifiedBlockedCount, 'issue')} with hidden or unchecked blockers ${h.unverifiedBlockedCount === 1 ? 'is' : 'are'} not counted as blocked.`}</Text>
+                <Text>To see the blocker web, open Apps, then Blocker map. It shows up to 150 issues and says when it is cut.</Text>
+              </HowWeCount>
             </Stack>
           )}</Loaded>
         </TabPanel>
         <TabPanel>
           <Loaded title="flow metrics" state={flow} retry={retryFlow}>{(f) => (
             <Stack space="space.250">
-              <Partial search={(f.partial.done || f.partial.open) && `A search stopped at its page budget or 18 s time limit: ${f.partial.doneFetched} finished and ${f.partial.openFetched} open issues fetched. Counts are lower bounds.`} />
-              <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
+              <PartialNote show={f.partial.done || f.partial.open} />
+              <Forecast fc={f.forecast} />
               <Metrics f={f} />
               <Aging f={f} />
+              <HowWeCount>
+                {(f.partial.done || f.partial.open) && <Text>A search stopped at its page budget or 18 s time limit: {f.partial.doneFetched} finished and {f.partial.openFetched} open issues fetched. Counts are lower bounds.</Text>}
+                <ForecastNotes fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
+                <FlowNotes f={f} />
+              </HowWeCount>
             </Stack>
           )}</Loaded>
         </TabPanel>
@@ -325,8 +358,10 @@ const App = () => {
           <Loaded title="stand-up" state={standup} retry={retryStandup}>{(s) => (
             <Stack space="space.100">
               <Heading size="small">Read this at stand-up</Heading>
-              <Text>Actions first, then what became blocked or unblocked in the last 24 hours, then the issues stuck longest (7 days or more). The same sentences come from the standup-brief tool.</Text>
               {s.brief.map((line, i) => <Text key={i}>{line}</Text>)}
+              <HowWeCount>
+                <Text>Actions first, then what became blocked or unblocked in the last 24 hours, then the issues stuck longest (7 days or more). The same sentences come from the standup-brief tool.</Text>
+              </HowWeCount>
             </Stack>
           )}</Loaded>
         </TabPanel>
