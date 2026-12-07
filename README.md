@@ -23,7 +23,7 @@ Two numbers come with a plain rule.
 
 The same call returns root blockers, stuck issues, possible duplicates and a health score from 0 to 100, with the points each factor cost. It also returns `suggestedLinks`: open issues whose summary or description names another open issue with no link between them, such as "D-12 mentions D-4, but they are not linked".
 
-`standup-brief` is the same view for a spoken stand-up. One call returns the actions, the issues that became blocked or unblocked in the last 24 hours, and the top stuck issues, as short sentences in `brief`.
+`standup-brief` is the same view for a spoken stand-up. One call returns the actions, the issues that became blocked or unblocked in the last 24 hours, and the top stuck issues, as short sentences in `brief`. The **Stand-up** tab on Flow health shows the same sentences, so a team without an agent can read them at stand-up.
 
 ## How it differs
 
@@ -73,6 +73,7 @@ Leave the assignee empty. Open **Flow health** with the default threshold of 7 d
 - KEY-2 as the root blocker, freeing KEY-1 and KEY-3.
 - A score of 80 out of 100: 100, minus 20 for blocked work. Nothing is stuck yet because the issues are new.
 - "No usable cycle-time sample yet" on the Flow and forecast tab. That is correct for a new project.
+- On the Stand-up tab, the first line "Fix KEY-2 today. It frees 2 issues. Nobody owns it." (or the assignee's name).
 
 The `project-health` tool on the same project returns the same action in `today`. `flow-doctor/fixtures/first-run.json` holds this fixture, and `npm test` checks the expected values.
 

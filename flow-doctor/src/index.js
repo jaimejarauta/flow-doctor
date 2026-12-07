@@ -9,4 +9,5 @@ export const handler = makeResolver({
   projects: () => projects(),
   graph: ({ payload }) => health({ ...payload, graph: true }),
   flow: ({ payload }) => flow(payload),
+  standup: ({ payload }) => standup(payload),
 });

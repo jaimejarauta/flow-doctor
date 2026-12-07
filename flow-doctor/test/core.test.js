@@ -263,6 +263,7 @@ test('first-run fixture: expected top action, frees and score', async () => {
   assert.equal(h.today[0].issue, firstRun.expected.topIssue);
   assert.deepEqual(h.today[0].unblocks, firstRun.expected.frees);
   assert.equal(h.today[0].action, 'Assign an owner to FR-2');
+  assert.equal(h.today[0].line, 'Fix FR-2 today. It frees 2 issues. Nobody owns it.'); // the README quotes this line
   assert.equal(h.score, firstRun.expected.score);
 });
 

@@ -8,7 +8,7 @@
 
 **Bonus category:** Best app with Atlassian MCP (`rovo:mcp`, with open-source `skill.md`)
 
-**Video (public YouTube, under 5 min):** https://youtu.be/Wq0OInj7PcE (the v4 cut: animated explainer, the real Flow health page, and a real `project-health` result from our test project)
+**Video (public YouTube, under 5 min):** https://youtu.be/Wq0OInj7PcE (the v4 cut, 1:29: animated explainer, a screenshot of the Flow health page, and live calls from an AI assistant to the deployed app on a test project)
 
 **Install link (Forge "start sharing your app"):** [INSTALL_LINK]
 
@@ -31,7 +31,7 @@ That is the answer: what to clear, who to ask, and what moves next. A root block
 
 It is built for AI assistants. Seven read-only tools run on the Atlassian MCP server, for Rovo and compatible MCP clients, as the signed-in user, with no API tokens. The app sends nothing outside Atlassian. The same data also appears on a **Flow health** project page in Jira and on a **Blocker map** page, which draws the issues that have blocker links and lights up what the top blocker would free.
 
-The main tool, `project-health`, returns up to three actions for today, stuck issues, possible duplicates and a health score. `standup-brief` turns it into short sentences for a spoken stand-up, with what became blocked or unblocked in the last 24 hours on issues that are still open. Where a number is a scenario or an estimate, the answer says so.
+The main tool, `project-health`, returns up to three actions for today, stuck issues, possible duplicates and a health score. `standup-brief` turns it into short sentences for a spoken stand-up, with what became blocked or unblocked in the last 24 hours on issues that are still open. The **Stand-up** tab on Flow health shows the same sentences. Where a number is a scenario or an estimate, the answer says so.
 
 ### How we built it
 Flow Doctor is a Forge app with one read-only scope. The blocker walk and the ranking run inside the Forge function, so the model gets a short answer instead of raw issues. The tests run offline, without a Jira site. The README explains the ranking, the delivery scenario and the forecast.
@@ -54,7 +54,7 @@ Issues created through the REST API start with no status changes, so a daily scr
 Write actions behind confirmation, such as assigning an owner. We did not build them because we could not verify how `rovo:mcp` confirms writes. After that, a per-site list of waiting statuses.
 
 ### Limits
-- Read-only. `rovo:mcp` is in preview: a site admin must turn the tools on, and each user needs an app consent entry (step 5 below).
+- Read-only. `rovo:mcp` is in preview: a site admin must turn the tools on, and each user needs an app consent entry (step 5.2 of the testing instructions).
 - Each search reads at most 500 issues. Finished work covers the last 84 days. A cut search is marked partial, and the page says when a chain was not followed to the end.
 - Blockers are links of type Blocks, or any type labelled "is blocked by". Blockers the user cannot see are reported as unverified, not counted as blocking.
 - Duplicate detection compares words, not meaning. A new project has no history, so stuck counts and forecasts stay thin until issues age and resolve.
@@ -63,7 +63,7 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
 2. Create a project (we write KEY) with three issues and link them with Jira's standard link type, on the issue that waits (Link issue, "is blocked by"): KEY-1 "Ship the checkout redesign" is blocked by KEY-2; KEY-2 "Approve the security review" has no link; KEY-3 "Write the data migration plan" is blocked by KEY-2. Leave the assignee empty.
 3. Open the project, choose **Flow health** in the project tabs (new Jira navigation: click **+** at the end of the tabs, then **Flow health**).
-4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project.
+4. Expected on the Health tab: the headline "Clear KEY-2 first", the line "Nobody owns it." (or the assignee's name if Jira auto-assigns), and "Clearing it frees KEY-1, KEY-3"; "Health 80 of 100". The Flow and forecast tab says "No usable cycle-time sample yet", which is correct for a new project. The Stand-up tab starts with "Fix KEY-2 today. It frees 2 issues. Nobody owns it." (or the assignee's name).
    Blocker map check: open **Blocker map** from the Apps menu in Jira's top bar and choose KEY. The headline reads "Clear KEY-2 first. It frees 2 issues. Nobody owns it." and KEY-2 is the ringed square. Hover it and KEY-1 and KEY-3 light up.
 5. Agents (optional: the page needs none of this, and `rovo:mcp` is in preview).
    1. A site admin opens Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool.
