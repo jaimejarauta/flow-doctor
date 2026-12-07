@@ -276,6 +276,8 @@ const App = () => {
   const [days, setDays] = useState(7);
   const [health, retryHealth] = useCall('health', { projectKey, days });
   const [flow, retryFlow] = useCall('flow', { projectKey });
+  const [standupOpen, setStandupOpen] = useState(false); // the stand-up reads more history, so load it only when its tab is opened
+  const [standup, retryStandup] = useCall('standup', { projectKey: standupOpen ? projectKey : undefined });
 
   return (
     <Stack space="space.200">
@@ -292,8 +294,8 @@ const App = () => {
           onChange={(o) => setDays(o.value)}
         />
       </Inline>
-      <Tabs id="flow-doctor-tabs">
-        <TabList><Tab>Health</Tab><Tab>Flow and forecast</Tab></TabList>
+      <Tabs id="flow-doctor-tabs" onChange={(i) => i === 2 && setStandupOpen(true)}>
+        <TabList><Tab>Health</Tab><Tab>Flow and forecast</Tab><Tab>Stand-up</Tab></TabList>
         <TabPanel>
           <Loaded title="health" state={health} retry={retryHealth}>{(h) => (
             <Stack space="space.300">
@@ -316,6 +318,15 @@ const App = () => {
               <Forecast fc={f.forecast} weeksUsed={f.partial.throughputWeeksUsed} />
               <Metrics f={f} />
               <Aging f={f} />
+            </Stack>
+          )}</Loaded>
+        </TabPanel>
+        <TabPanel>
+          <Loaded title="stand-up" state={standup} retry={retryStandup}>{(s) => (
+            <Stack space="space.100">
+              <Heading size="small">Read this at stand-up</Heading>
+              <Text>Actions first, then what became blocked or unblocked in the last 24 hours, then the issues stuck longest (7 days or more). The same sentences come from the standup-brief tool.</Text>
+              {s.brief.map((line, i) => <Text key={i}>{line}</Text>)}
             </Stack>
           )}</Loaded>
         </TabPanel>
