@@ -7,9 +7,10 @@ const PROJECT = /^[A-Z][A-Z0-9_]+$/; // validated, then quoted, before going int
 const ISSUE = /^([A-Z][A-Z0-9_]+)-\d+$/;
 const STUCK_LIMIT = 25;
 const MAX_PAGES = 5; // request budget: up to 5 pages x 100 issues per search
-const projectKey = (k) => { if (!PROJECT.test(k)) throw new Error('Invalid project key'); return k; };
+// Agents often send lower case ("pay"): upper-case first, then validate.
+const projectKey = (k) => { const u = typeof k === 'string' ? k.toUpperCase() : k; if (!PROJECT.test(u)) throw new Error('Invalid project key'); return u; };
 const issueKey = (k) => { if (!ISSUE.test(k)) throw new Error('Invalid issue key'); return k; };
-const nDays = (d) => (Number.isFinite(Number(d)) ? Math.max(0, Number(d)) : 7);
+const nDays = (d) => (d != null && Number.isFinite(Number(d)) ? Math.max(0, Number(d)) : 7); // null counts as unset: Number(null) is 0
 
 async function jira(path) {
   const res = await api.asUser().requestJira(path);
@@ -41,7 +42,8 @@ const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 const UNAVAILABLE = (extra = {}, error) => ({ unavailable: true, partial: true, fetched: 0, message: /^Jira \d{3}|^Jira request failed/.test(error ?? '') ? error : "Couldn't read issues in time, try again", ...extra });
 
 export async function stuck({ projectKey: p, days = 7 }) {
-  const { issues, truncated, unavailable, error } = await search(`${openJql(projectKey(p))} ORDER BY updated ASC`, FIELDS, 'changelog', Date.now() + BUDGET_MS);
+  p = projectKey(p);
+  const { issues, truncated, unavailable, error } = await search(`${openJql(p)} ORDER BY updated ASC`, FIELDS, 'changelog', Date.now() + BUDGET_MS);
   if (unavailable) return UNAVAILABLE({ project: p }, error);
   const c = capList(stuckReport(issues, nDays(days)), STUCK_LIMIT);
   const maybe = capList(possiblyStuck(issues, nDays(days)), 10);
@@ -99,11 +101,12 @@ export function impactSetup(o, d, now) {
 // Shared by project-health and standup-brief. One deadline covers the open search, the finished-issue search and the blocker lookups.
 // The stand-up also reads finished issues' history (a blocker that reopened and finished again is no change) and the site's status and link-type lists.
 async function healthData(p, days, standup = false) {
+  p = projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
   const now = Date.now();
   const site = (path) => raceDeadline(() => jira(path), deadline).then((r) => (Array.isArray(r) ? r : r?.issueLinkTypes ?? null)).catch((e) => { if (e?.status === 401) throw e; return null; });
   // description is read only here, to find missing links
-  const [o, d, statuses, linkTypes] = await Promise.all([search(`${openJql(projectKey(p))} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, standup ? 'changelog' : undefined, deadline), standup ? site(route`/rest/api/3/status`) : null, standup ? site(route`/rest/api/3/issueLinkType`) : null]);
+  const [o, d, statuses, linkTypes] = await Promise.all([search(`${openJql(p)} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, standup ? 'changelog' : undefined, deadline), standup ? site(route`/rest/api/3/status`) : null, standup ? site(route`/rest/api/3/issueLinkType`) : null]);
   if (o.unavailable) return { failed: o.error };
   const { impact, impactWhy, impactSmall } = impactSetup(o, d, now);
   const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, impactSmall, now });
@@ -119,6 +122,7 @@ export async function health({ projectKey: p, days = 7, graph = false }) {
 }
 
 export async function standup({ projectKey: p }) {
+  p = projectKey(p);
   const r = await healthData(p, 7, true);
   if (!r.h) { const u = UNAVAILABLE({ project: p }, r.failed); return { ...u, brief: [/^Jira/.test(u.message) ? `We couldn't read the issues: ${u.message}.` : "We couldn't read the issues in time. Try again."] }; } // the spoken reason matches the message
   const { h, o, d, now } = r;
@@ -141,7 +145,7 @@ const searchDone = (p, expand, deadline) => search(DONE_JQL(p), F, expand, deadl
 const searchOpen = (p, expand, deadline) => search(`${openJql(p)} ORDER BY created ASC`, F, expand, deadline);
 
 export async function flow({ projectKey: p }) {
-  projectKey(p);
+  p = projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
   const [d, o] = await Promise.all([searchDone(p, 'changelog', deadline), searchOpen(p, 'changelog', deadline)]);
   if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p }, d.error ?? o.error);
@@ -150,7 +154,7 @@ export async function flow({ projectKey: p }) {
 }
 
 export async function forecastDelivery({ projectKey: p, remaining }) {
-  projectKey(p);
+  p = projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
   if (remaining != null && !(Number.isInteger(Number(remaining)) && Number(remaining) >= 0)) throw new Error('remaining must be a non-negative integer');
   const [d, o] = await Promise.all([searchDone(p, undefined, deadline), searchOpen(p, undefined, deadline)]); // the open search also runs with `remaining`: its oldest created date sets the history window
