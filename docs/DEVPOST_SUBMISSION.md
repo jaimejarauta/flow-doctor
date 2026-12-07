@@ -80,4 +80,4 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
 - Data: Flow Doctor stores no Jira data; the app has no external egress. An MCP client you connect receives the tool results you request and applies its own policy (PRIVACY.md).
 
 ## Screenshots to upload
-Flow health page, Health tab (score, root-blocker table, stuck list): `docs/video/assets/flow-health-ft.png`. Add the Flow and forecast tab and an MCP client showing the `project-health` call only once captured; the repo has just the Health image.
+Take these on the redeployed app, on a project with blockers: the Health tab, the Flow and forecast tab, the Stand-up tab, the Blocker map, and an MCP client showing the `project-health` call. `docs/video/assets/flow-health-ft.png` comes from an older build and no longer matches the page, so do not upload it.
