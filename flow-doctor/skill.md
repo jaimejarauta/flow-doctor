@@ -5,7 +5,7 @@ description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for
 
 # Flow Doctor
 
-Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). They run as the calling user, so Jira permissions apply.
+Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). Project keys are upper-cased for you (`pay` works); issue keys must be upper case. They run as the calling user, so Jira permissions apply.
 
 ## Setup
 1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client.
@@ -28,7 +28,7 @@ Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). T
 2. Mention `score` only with `scoreBreakdown`: say which factor (stuck, blocked, duplicates) cost the most points. The score is rounded and the terms are approximate.
 3. For one action that needs detail, call `trace-blockers(issueKey=<an issue from unblocks, or from jointFrees when unblocks is empty>)`.
 4. `backlogIdleCount` and `backlogIdle` are unstarted tickets (To Do category) idle past the threshold. They are for backlog triage only: never call them stuck, and they do not lower the score.
-Use `days=3` for a fast team.
+Use `days=3` for a fast team. Leave `days` out (or `null`) for the 7-day default.
 
 ## Stand-up brief
 1. `standup-brief(projectKey="PAY")`. Read `brief` aloud, in order. Each sentence is short and complete: the actions first, then what became blocked or unblocked in the last 24 hours, then the top stuck issues.

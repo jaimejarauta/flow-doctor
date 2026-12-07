@@ -69,3 +69,14 @@ test('audit19: duplicates of a moved issue are searched in its current project',
   await mockJira(api, (u) => { if (u.includes('/search/jql')) { jqls.push(new URL(u, 'https://x').searchParams.get('jql')); return { issues: [] }; } return { key: 'NEW-7', fields: { summary: 'moved', status: { name: 'To Do' }, issuelinks: [] } }; }, () => svc.similar({ issueKey: 'OLD-1' }));
   assert.match(jqls[0], /^project = "NEW"/);
 });
+
+test('a lower-case project key is upper-cased before the JQL, and days: null means the 7-day default', async () => {
+  const { default: api } = await import('@forge/api');
+  const svc = await import('../src/service.js');
+  const urls = [];
+  const r = await mockJira(api, (u) => { urls.push(decodeURIComponent(u).replaceAll("+", " ")); return { issues: [] }; }, () => svc.stuck({ projectKey: 'ab', days: null }));
+  assert.equal(r.project, 'AB');
+  assert.equal(r.thresholdDays, 7);
+  assert.ok(urls.some((u) => u.includes('project = "AB"')), urls.join('\n'));
+  await assert.rejects(svc.stuck({ projectKey: 'a b' }), /Invalid project key/);
+});
