@@ -18,35 +18,35 @@ const unlinkEv = (h, from) => ({ created: hours(h), items: [{ field: 'Link', fro
 const reopenEv = (h, from = 'Done') => ({ created: hours(h), items: [{ field: 'status', fromString: from, toString: 'In Progress' }] });
 
 // ---- #1 one timeline per ticket ----
-test('audit17 #1: a link removed while its blocker was Done, then the blocker reopens, is no unblock', () => {
+test('a link removed while its blocker was Done, then the blocker reopens, is no unblock', () => {
   const t = mk('T-1', { histories: [unlinkEv(10, 'BK-1')] }); // link gone
   const b = mk('BK-1', { histories: [reopenEv(4)] }); // it was Done at the removal, reopened later
   const c = recentChanges([t, b], [], now);
   assert.deepEqual([c.becameBlocked, c.becameUnblocked, c.stillBlocked, c.unverified], [[], [], [], []]);
 });
 
-test('audit17 #1: removing two links to open blockers is one line, not two', () => {
+test('removing two links to open blockers is one line, not two', () => {
   const t = mk('T-1', { histories: [unlinkEv(5, 'BK-1'), unlinkEv(4, 'BK-2')] });
   const c = recentChanges([t, mk('BK-1'), mk('BK-2')], [], now);
   assert.equal(c.becameUnblocked.length, 1);
   assert.match(c.becameUnblocked[0].reason, /BK-1.*BK-2/);
 });
 
-test('audit17 #1: two reopened blockers give one "became blocked" line naming both', () => {
+test('two reopened blockers give one "became blocked" line naming both', () => {
   const t = mk('T-1', { blockedBy: ['BK-1', 'BK-2'] });
   const c = recentChanges([t, mk('BK-1', { histories: [reopenEv(5)] }), mk('BK-2', { histories: [reopenEv(4)] })], [], now);
   assert.deepEqual(c.becameBlocked, [{ issue: 'T-1', by: 'BK-1 (reopened), BK-2 (reopened)' }]);
   assert.deepEqual(c.stillBlocked, []);
 });
 
-test('audit17 #1: a reopen from a custom Done status is seen through the cleared Resolution', () => {
+test('a reopen from a custom Done status is seen through the cleared Resolution', () => {
   const t = mk('T-1', { blockedBy: ['BK-1'] });
   const b = mk('BK-1', { histories: [{ created: hours(3), items: [{ field: 'status', fromString: 'Accepted', toString: 'In Progress' }, { field: 'resolution', fromString: 'Fixed', toString: null }] }] });
   assert.deepEqual(recentChanges([t, b], [], now).becameBlocked, [{ issue: 'T-1', by: 'BK-1 (reopened)' }]);
 });
 
 // ---- #2 unreadable blockers ----
-test('audit17 #2: a removed link to an unreadable blocker is unverified, and the stand-up does not say nothing changed', async () => {
+test('a removed link to an unreadable blocker is unverified, and the stand-up does not say nothing changed', async () => {
   const t = mk('T-1', { histories: [unlinkEv(3, 'OT-1')] });
   const cross = await crossProjectDone([t], [], lookup({}), { now }); // OT-1 answers 404
   const c = recentChanges([t], cross.issues, now);
@@ -58,13 +58,13 @@ test('audit17 #2: a removed link to an unreadable blocker is unverified, and the
   assert.match(brief, /could not confirm/);
 });
 
-test('audit17 #2: a new link to a blocker with no readable status is not announced as blocked', () => {
+test('a new link to a blocker with no readable status is not announced as blocked', () => {
   const c = recentChanges([mk('T-1', { blockedBy: ['XX-1'], histories: [linkEv(2, 'XX-1')] })], [], now);
   assert.deepEqual(c.becameBlocked, []);
   assert.equal(c.unverified.length, 1);
 });
 
-test('audit17 #2: an open blocker whose changelog is cut cannot prove it was not reopened', () => {
+test('an open blocker whose changelog is cut cannot prove it was not reopened', () => {
   const t = mk('T-1', { blockedBy: ['BK-1'], histories: [linkEv(2, 'BK-1')] });
   const cut = mk('BK-1', { changelog: { total: 9, histories: [] } });
   assert.deepEqual(recentChanges([t, cut], [], now).becameBlocked.length, 1); // a new link to an open blocker still blocks
@@ -73,7 +73,7 @@ test('audit17 #2: an open blocker whose changelog is cut cannot prove it was not
 });
 
 // ---- #3 ranking ----
-test('audit17 #3: a group that includes a blocker with its own action can rank first', async () => {
+test('a group that includes a blocker with its own action can rank first', async () => {
   const db = {};
   for (const k of ['A', 'B', 'C']) db[k] = mk(k, { assignee: k });
   db['T-1'] = mk('T-1', { blockedBy: ['A'] }); // A alone frees one
@@ -86,7 +86,7 @@ test('audit17 #3: a group that includes a blocker with its own action can rank f
   assert.match(first.line, /Together they free 3 issues/);
 });
 
-test('audit17 #3: the next action is judged by what it frees after the first', async () => {
+test('the next action is judged by what it frees after the first', async () => {
   const db = {};
   for (const k of ['A', 'B', 'C']) db[k] = mk(k);
   db['T-1'] = mk('T-1', { blockedBy: ['A', 'B'] });
@@ -98,7 +98,7 @@ test('audit17 #3: the next action is judged by what it frees after the first', a
   assert.ok(h.rootBlockers.length === 3 && second); // C is not offered a pair with B again: B is already used
 });
 
-test('audit17 minor: a joint explanation lists only the tickets it frees, by their direct blockers', async () => {
+test('a joint explanation lists only the tickets it frees, by their direct blockers', async () => {
   const db = { 'AP-1': mk('AP-1'), 'AP-2': mk('AP-2'), 'M-1': mk('M-1', { blockedBy: ['AP-1', 'AP-2'] }) };
   const t = mk('T-1', { blockedBy: ['M-1', 'AP-1', 'AP-2'] });
   const h = await healthReport([t, db['M-1']], lookup(db), { now });
@@ -107,7 +107,7 @@ test('audit17 minor: a joint explanation lists only the tickets it frees, by the
   assert.doesNotMatch(joint.needsLine, /T-1/);
 });
 
-test('audit17 minor: the map cap keeps what the top group frees and its partners, and the partners say "together"', async () => {
+test('the map cap keeps what the top group frees and its partners, and the partners say "together"', async () => {
   const db = { 'AA-1': mk('AA-1', { assignee: 'Ana' }), 'AA-2': mk('AA-2', { assignee: 'Bea' }) };
   const many = Array.from({ length: 150 }, (_, i) => mk(`SS-${i}`, { blockedBy: [`RR-${i}`] }));
   many.forEach((_, i) => { db[`RR-${i}`] = mk(`RR-${i}`); });
@@ -127,7 +127,7 @@ const st = (id, name, cat) => ({ id, name, statusCategory: { key: cat } });
 const hist = (...rows) => rows.map(([d, f, fid, t, tid]) => ({ created: ago(d), items: [{ field: 'status', fromString: f, from: fid, toString: t, to: tid }] }));
 const doneIssue = { key: 'D-1', fields: { summary: 'd', created: ago(30), resolutiondate: ago(0), status: st('3', 'Hecho', 'done') }, changelog: { histories: hist([0.5, 'Aguardando', '1', 'En curso', '2'], [0, 'En curso', '2', 'Hecho', '3']) } };
 
-test('audit17 #4: with no status list the report says which statuses it could not classify', () => {
+test('with no status list the report says which statuses it could not classify', () => {
   const r = flowReport([doneIssue], [], { now, statusesUnread: true });
   assert.ok(r.unclassifiedStatuses.includes('Aguardando'));
   assert.equal(r.partial.statusesUnread, true);
@@ -136,14 +136,14 @@ test('audit17 #4: with no status list the report says which statuses it could no
   assert.equal(ok.cycleDays.p50, 0.5);
 });
 
-test('audit17 #4: an open issue in a same-named status of another category does not change the history', () => {
+test('an open issue in a same-named status of another category does not change the history', () => {
   const open = [{ key: 'O-1', fields: { summary: 'o', created: ago(2), status: st('99', 'Aguardando', 'indeterminate') }, changelog: { histories: [] } }];
   const statuses = [st('1', 'Aguardando', 'new'), st('99', 'Aguardando', 'indeterminate'), st('2', 'En curso', 'indeterminate'), st('3', 'Hecho', 'done')];
   const r = flowReport([doneIssue], open, { now, statuses });
   assert.equal(r.cycleDays.p50, 0.5); // the finished issue left status 1 (backlog), whatever status 99 is called
 });
 
-test('audit17 #4: the service marks an unread status list', async () => {
+test('the service marks an unread status list', async () => {
   const { readFileSync } = await import('node:fs');
   const svc = readFileSync(new URL('../src/service.js', import.meta.url), 'utf8');
   assert.match(svc, /statusesUnread: !Array\.isArray\(statuses\)/);

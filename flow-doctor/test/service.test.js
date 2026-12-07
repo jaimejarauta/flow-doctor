@@ -22,7 +22,7 @@ test('the search budget leaves room under 20 s, the picker is bounded, and the T
 });
 
 // Behavioural: a mocked Jira answers every search with an error status.
-test('audit19: a 403 or 400 from Jira search is reported as such, not as a timeout, by every tool', async () => {
+test('a 403 or 400 from Jira search is reported as such, not as a timeout, by every tool', async () => {
   const { default: api } = await import('@forge/api');
   const svc = await import('../src/service.js');
   const orig = api.asUser;
@@ -37,14 +37,14 @@ test('audit19: a 403 or 400 from Jira search is reported as such, not as a timeo
   } finally { api.asUser = orig; }
 });
 
-// Behavioural (audit 19): a mocked Jira site answers by path.
+// Behavioural: a mocked Jira site answers by path.
 const mockJira = async (api, answer, fn) => {
   const orig = api.asUser;
   api.asUser = () => ({ requestJira: async (route) => { const u = String(route.value ?? route); const r = answer(u); return r?.status ? { ok: false, status: r.status, json: async () => ({}) } : { ok: true, json: async () => r }; } });
   try { return await fn(); } finally { api.asUser = orig; }
 };
 
-test('audit19: the stand-up reads the site status list, so a custom To Do status moving on is not a reopen, and a 403 is spoken as such', async () => {
+test('the stand-up reads the site status list, so a custom To Do status moving on is not a reopen, and a 403 is spoken as such', async () => {
   const { default: api } = await import('@forge/api');
   const svc = await import('../src/service.js');
   const now = Date.now(), h = (x) => new Date(now - x * 3600000).toISOString();
@@ -62,7 +62,7 @@ test('audit19: the stand-up reads the site status list, so a custom To Do status
   assert.match(f.brief[0], /Jira 403/);
 });
 
-test('audit19: duplicates of a moved issue are searched in its current project', async () => {
+test('duplicates of a moved issue are searched in its current project', async () => {
   const { default: api } = await import('@forge/api');
   const svc = await import('../src/service.js');
   const jqls = [];

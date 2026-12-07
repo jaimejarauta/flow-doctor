@@ -668,7 +668,7 @@ test('standupBrief: a loop is mentioned and never reads as "nothing needs unbloc
   assert.ok(lines.includes('Some issues wait on each other in a loop. A person has to break one link.'));
 });
 
-test('audit19: an independent second root blocker is not called dependent on earlier actions', async () => {
+test('an independent second root blocker is not called dependent on earlier actions', async () => {
   const db = {
     'P-1': mk('P-1', 'release a', { blockedBy: ['P-9'], changed: '2026-11-29T00:00:00Z' }),
     'P-2': mk('P-2', 'release b', { blockedBy: ['P-9'], changed: '2026-11-29T00:00:00Z' }),

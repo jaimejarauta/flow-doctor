@@ -14,7 +14,7 @@ const mk = (key, o = {}) => ({
 const lookup = (db) => async (k) => { if (!db[k]) { const e = new Error('nf'); e.status = 404; throw e; } return db[k]; };
 const todo = { name: 'To Do', statusCategory: { key: 'new' } };
 
-test('audit19 #1: three old, unstarted, unlinked backlog tickets are not stuck work and get no action', async () => {
+test('three old, unstarted, unlinked backlog tickets are not stuck work and get no action', async () => {
   const backlog = ['B-1', 'B-2', 'B-3'].map((k) => mk(k, { status: todo, age: 8 }));
   const h = await healthReport(backlog, lookup({}), { now });
   assert.equal(h.score, 100);
@@ -30,7 +30,7 @@ test('audit19 #1: three old, unstarted, unlinked backlog tickets are not stuck w
   assert.match(started.today[0].action, /assign or close/);
 });
 
-test('audit19 #3: a later pair that needs the first action says so in the line, the card and the map', async () => {
+test('a later pair that needs the first action says so in the line, the card and the map', async () => {
   // Action one: A and D together free three tickets. Action two: B and C free T-2, and T-1 too, but T-1 also needs A from action one.
   const db = { A: mk('A'), B: mk('B'), C: mk('C'), D: mk('D') };
   const ts = [mk('X-1', { blockedBy: ['A', 'D'] }), mk('X-2', { blockedBy: ['A', 'D'] }), mk('X-3', { blockedBy: ['A', 'D'] }), mk('T-1', { blockedBy: ['A', 'B', 'C'] }), mk('T-2', { blockedBy: ['B', 'C'] })];
@@ -48,7 +48,7 @@ test('audit19 #3: a later pair that needs the first action says so in the line, 
   assert.equal(h.today[0].jointFreesAfter, undefined); // the first action depends on nothing
 });
 
-test('audit19 #3: a fallback group names roots further back, not as direct prerequisites', async () => {
+test('a fallback group names roots further back, not as direct prerequisites', async () => {
   // T-1 waits on M (open, in turn blocked by R1 and R2) and on hidden H: no action frees it alone, so R1 and R2 form a fallback group.
   const db = { M: mk('M', { blockedBy: ['R1', 'R2'] }), R1: mk('R1'), R2: mk('R2') };
   const h = await healthReport([mk('T-1', { blockedBy: ['M', 'H-9'] })], lookup(db), { now });
@@ -58,13 +58,13 @@ test('audit19 #3: a fallback group names roots further back, not as direct prere
   assert.match(g.needsLine, /T-1 waits on blockers that trace back to R1 and R2/);
 });
 
-test('audit19 #4: an in-project blocker is not ready work in either run', () => {
+test('an in-project blocker is not ready work in either run', () => {
   // One blocker, one dependent, one issue a week, held for one week: clearing now saves that week.
   assert.equal(unblockImpact([1], 2, 1, 7, { blockerInBacklog: true }), 7);
   assert.equal(unblockImpact([1], 1, 1, 7), 7); // a blocker from another project is not in the backlog at all
 });
 
-test('audit19 #4: health passes whether the blocker sits in the selected backlog', async () => {
+test('health passes whether the blocker sits in the selected backlog', async () => {
   const seen = [];
   const blocker = { ...mk('A'), changelog: { total: 1, histories: [{ created: ago(14), items: [{ field: 'status' }] }] } };
   await healthReport([blocker, mk('T-1', { blockedBy: ['A'] })], lookup({}), { now, impact: (f, h, inBacklog) => { seen.push(inBacklog); return 7; } });
@@ -77,7 +77,7 @@ const withHist = (i, histories, fields = {}) => ({ ...i, fields: { ...i.fields, 
 const move = (h, from, fromString, to, toString) => ({ created: hrs(h), items: [{ field: 'status', from, fromString, to, toString }] });
 const statuses = [{ id: '1', name: 'Intake', statusCategory: { key: 'new' } }, { id: '3', name: 'In Progress', statusCategory: { key: 'indeterminate' } }, { id: '5', name: 'Shipped', statusCategory: { key: 'done' } }];
 
-test('audit19 #2: a custom To Do status moving to In Progress is not a reopen, and its dependent did not just become blocked', () => {
+test('a custom To Do status moving to In Progress is not a reopen, and its dependent did not just become blocked', () => {
   const b = withHist(mk('BK-1'), [move(3, '1', 'Intake', '3', 'In Progress')], { statuscategorychangedate: hrs(3) });
   const t = mk('T-1', { blockedBy: ['BK-1'] });
   const c = recentChanges([t, b], [], now, 24, { statuses });
@@ -90,7 +90,7 @@ test('audit19 #2: a custom To Do status moving to In Progress is not a reopen, a
   assert.equal(u.becameBlocked.length, 0);
 });
 
-test('audit19 #2: a blocker that starts Done, reopens and finishes again is no change', () => {
+test('a blocker that starts Done, reopens and finishes again is no change', () => {
   const b = withHist(mk('BK-1', { status: { id: '5', name: 'Shipped', statusCategory: { key: 'done' } } }), [move(10, '5', 'Shipped', '3', 'In Progress'), move(2, '3', 'In Progress', '5', 'Shipped')], { statuscategorychangedate: hrs(2) });
   const c = recentChanges([mk('T-1', { blockedBy: ['BK-1'] })], [b], now, 24, { statuses });
   assert.deepEqual(c, { becameBlocked: [], becameUnblocked: [], stillBlocked: [], unverified: [] });
@@ -99,7 +99,7 @@ test('audit19 #2: a blocker that starts Done, reopens and finishes again is no c
   assert.equal(recentChanges([mk('T-2', { blockedBy: ['BK-2'] })], [f], now, 24, { statuses }).becameUnblocked.length, 1);
 });
 
-test('audit19 #2: removing the last blocker link with a localized label is seen through the site link types', () => {
+test('removing the last blocker link with a localized label is seen through the site link types', () => {
   const types = [{ name: 'Blocks', inward: 'está bloqueada por', outward: 'bloquea' }, { name: 'Relates', inward: 'relates to', outward: 'relates to' }];
   const t = withHist(mk('T-1'), [{ created: hrs(3), items: [{ field: 'Link', fromString: 'Esta incidencia está bloqueada por BK-1' }] }]);
   const open = mk('BK-1');
@@ -109,7 +109,7 @@ test('audit19 #2: removing the last blocker link with a localized label is seen 
   assert.deepEqual(c.becameUnblocked, [{ issue: 'T-1', reason: 'its link to BK-1 was removed' }]);
 });
 
-test('audit19 minor: duplicate overlap keeps accented words and capitalised acronyms', async () => {
+test('duplicate overlap keeps accented words and capitalised acronyms', async () => {
   const { similarIssues } = await import('../src/core.js');
   const t = mk('A-1', { summary: 'Exportación falla en UI' });
   const r = similarIssues(t, [mk('A-2', { summary: 'La exportación falla en la UI' }), mk('A-3', { summary: 'Actualizar plantilla de facturas' })]);

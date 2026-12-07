@@ -15,7 +15,7 @@ const mk = (key, o = {}) => ({
 });
 const lookup = (db) => async (k) => { if (!db[k]) { const e = new Error('nf'); e.status = 404; throw e; } return db[k]; };
 
-test('audit10 #1/#2 (audit15 #6): a chain of joint approvals is split into pairs that each free a ticket', async () => {
+test('a chain of joint approvals is split into pairs that each free a ticket', async () => {
   const db = {};
   ['AP-1', 'AP-2', 'AP-3', 'AP-4'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy', 'Di'][i] }); });
   db['T-1'] = mk('T-1', { blockedBy: ['AP-1', 'AP-2'] });
@@ -31,7 +31,7 @@ test('audit10 #1/#2 (audit15 #6): a chain of joint approvals is split into pairs
   assert.deepEqual([second.issue, ...second.alsoNeeded].sort(), ['AP-3', 'AP-4']);
 });
 
-test('audit10 #3: issue-days stays fast on deep layered graphs', async () => {
+test('issue-days stays fast on deep layered graphs', async () => {
   for (const [layers, width] of [[21, 2], [23, 2]]) { // 43 and 47 issues: each layer links to both issues of the layer below
     const db = { 'RT-0': mk('RT-0', { assignee: 'Ana' }) };
     const histories = (ks) => ks.map((k) => ({ created: ago(5), items: [{ field: 'Link', toString: `This issue is blocked by ${k}` }] }));
@@ -50,7 +50,7 @@ test('audit10 #3: issue-days stays fast on deep layered graphs', async () => {
   }
 });
 
-test('audit10 #4: removing the old blocker before adding the new one was briefly unblocked', () => {
+test('removing the old blocker before adding the new one was briefly unblocked', () => {
   const histories = [
     { created: hours(10), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },
     { created: hours(5), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] },
@@ -60,7 +60,7 @@ test('audit10 #4: removing the old blocker before adding the new one was briefly
   assert.match(c.stillBlocked[0].reason, /briefly unblocked/);
 });
 
-test('audit11 #1: reach walk stays fast with six release stages, many links and one backward link', async () => {
+test('reach walk stays fast with six release stages, many links and one backward link', async () => {
   const db = { 'RT-0': mk('RT-0', { assignee: 'Ana' }) };
   const stages = Array.from({ length: 6 }, (_, s) => Array.from({ length: 6 }, (_, i) => `S${s}-${i}`)); // 36 issues, fully linked stage to stage
   let prev = ['RT-0'];
@@ -73,7 +73,7 @@ test('audit11 #1: reach walk stays fast with six release stages, many links and 
   assert.equal(h.cycle, true);
 });
 
-test('audit11 #2: a joint action lists every prerequisite of each ticket, even one with its own action', async () => {
+test('a joint action lists every prerequisite of each ticket, even one with its own action', async () => {
   const db = {};
   ['AP-1', 'AP-2', 'AP-3'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy'][i] }); });
   db['T-1'] = mk('T-1', { blockedBy: ['AP-1'] });
@@ -83,7 +83,7 @@ test('audit11 #2: a joint action lists every prerequisite of each ticket, even o
   assert.match(joint.needsLine, /T-2 waits on AP-1, AP-2 and AP-3/);
 });
 
-test('audit11 #3: a second old blocker removed later means the ticket never was unblocked', () => {
+test('a second old blocker removed later means the ticket never was unblocked', () => {
   const histories = [
     { created: hours(10), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },
     { created: hours(7), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] },
@@ -94,7 +94,7 @@ test('audit11 #3: a second old blocker removed later means the ticket never was 
   assert.match(c.stillBlocked[0].reason, /stayed blocked/);
 });
 
-test('audit12: a temporary blocker spanning the whole handoff means it stayed blocked', () => {
+test('a temporary blocker spanning the whole handoff means it stayed blocked', () => {
   const histories = [
     { created: hours(12), items: [{ field: 'Link', toString: 'This issue is blocked by TMP-1' }] },
     { created: hours(10), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },
@@ -106,7 +106,7 @@ test('audit12: a temporary blocker spanning the whole handoff means it stayed bl
   assert.match(c.stillBlocked[0].reason, /stayed blocked/);
 });
 
-test('audit12: the Health Then row names every approval each ticket needs, as the stand-up does', async () => {
+test('the Health Then row names every approval each ticket needs, as the stand-up does', async () => {
   const db = {};
   ['AP-1', 'AP-2', 'AP-3'].forEach((k, i) => { db[k] = mk(k, { assignee: ['Ana', 'Bea', 'Cy'][i] }); });
   db['T-1'] = mk('T-1', { blockedBy: ['AP-2', 'AP-3'] });
@@ -119,7 +119,7 @@ test('audit12: the Health Then row names every approval each ticket needs, as th
   assert.match(text, /^Clear AP-1, AP-2 and AP-3 together|^Clear AP-[123] and AP-[123]/);
 });
 
-test('audit12: the map picker says Jira was slow instead of "No projects found" on a partial read', () => {
+test('the map picker says Jira was slow instead of "No projects found" on a partial read', () => {
   const slow = 'Jira was slow; the project list may be incomplete';
   assert.equal(pickerMessage({ partial: true, projects: [] }), slow);
   assert.equal(pickerMessage({ partial: true, projects: [{ key: 'A' }] }), slow);

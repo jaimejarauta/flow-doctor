@@ -13,7 +13,7 @@ const mk = (key, o = {}) => ({
   changelog: { total: 0, histories: o.histories ?? [] },
 });
 
-test('audit20 #1: a replacement that was Done until it reopened leaves a real gap, and the spoken result says so', () => {
+test('a replacement that was Done until it reopened leaves a real gap, and the spoken result says so', () => {
   const t = mk('T-1', { blockedBy: ['OLD-1', 'NEW-1'], histories: [{ created: hours(20), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] }] });
   const old = mk('OLD-1', { status: doneSt, doneAt: hours(18) });
   const nw = mk('NEW-1', { histories: [{ created: hours(10), items: [{ field: 'status', from: '3', fromString: 'Done', to: '2', toString: 'In Progress' }] }] });
@@ -23,13 +23,13 @@ test('audit20 #1: a replacement that was Done until it reopened leaves a real ga
   assert.doesNotMatch(c.stillBlocked[0].reason, /stayed blocked/);
 });
 
-test('audit20 #1: a replacement that was open the whole time still means it stayed blocked', () => {
+test('a replacement that was open the whole time still means it stayed blocked', () => {
   const t = mk('T-1', { blockedBy: ['OLD-1', 'NEW-1'], histories: [{ created: hours(20), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] }] });
   const c = recentChanges([t, mk('NEW-1')], [mk('OLD-1', { status: doneSt, doneAt: hours(18) })], now);
   assert.match(c.stillBlocked[0].reason, /stayed blocked/);
 });
 
-test('audit20: the blocker scenario carries the small-sample warning', async () => {
+test('the blocker scenario carries the small-sample warning', async () => {
   const { healthReport } = await import('../src/core.js');
   const lookup = async () => { const e = new Error('nf'); e.status = 404; throw e; };
   const a = { ...mk('A', {}), fields: { ...mk('A').fields, created: hours(24 * 30) } };
