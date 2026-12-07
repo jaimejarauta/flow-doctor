@@ -16,7 +16,7 @@ const mk = (key, o = {}) => ({
 const lookup = (db) => async (k) => { if (!db[k]) { const e = new Error('nf'); e.status = 404; throw e; } return db[k]; };
 const hours = (h) => new Date(now - h * 3600000).toISOString();
 
-test('audit9 #1: a joint action names every owner and which blockers each ticket needs', async () => {
+test('a joint action names every owner and which blockers each ticket needs', async () => {
   const db = {
     'AP-1': mk('AP-1', { assignee: 'Ana' }), 'AP-2': mk('AP-2', { assignee: 'Bea' }), 'AP-3': mk('AP-3', { assignee: 'Cy' }),
     'T-1': mk('T-1', { blockedBy: ['AP-1', 'AP-2'] }), 'T-2': mk('T-2', { blockedBy: ['AP-1', 'AP-3'] }),
@@ -33,7 +33,7 @@ test('audit9 #1: a joint action names every owner and which blockers each ticket
   assert.match(top.needsLine, /T-1 waits on AP-1 and AP-2/);
 });
 
-test('audit9 #2: tickets behind a cached blocker do not spend the trace budget (65 + 40)', async () => {
+test('tickets behind a cached blocker do not spend the trace budget (65 + 40)', async () => {
   // The approvals sit one step below what the tickets name, so only a trace reaches them.
   const db = { 'AP-1': mk('AP-1'), 'AP-2': mk('AP-2'), 'AP-3': mk('AP-3'), 'M-1': mk('M-1', { blockedBy: ['AP-1'] }), 'M-2': mk('M-2', { blockedBy: ['AP-2'] }), 'M-3': mk('M-3', { blockedBy: ['AP-3'] }) };
   const open = [];
@@ -47,7 +47,7 @@ test('audit9 #2: tickets behind a cached blocker do not spend the trace budget (
   assert.ok(h.today.some((t) => /AP-2/.test(t.action)));
 });
 
-test('audit9 #3: swapping one open blocker for another is a handoff, not "became blocked"', () => {
+test('swapping one open blocker for another is a handoff, not "became blocked"', () => {
   const histories = [
     { created: hours(10), items: [{ field: 'Link', toString: 'This issue is blocked by NEW-1' }] },
     { created: hours(5), items: [{ field: 'Link', fromString: 'This issue is blocked by OLD-1' }] },

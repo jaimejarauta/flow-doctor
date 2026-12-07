@@ -19,7 +19,7 @@ const linkEv = (h, to) => ({ created: hours(h), items: [{ field: 'Link', toStrin
 const unlinkEv = (h, from) => ({ created: hours(h), items: [{ field: 'Link', fromString: `This issue is blocked by ${from}` }] });
 
 // ---- #1 stand-up changes ----
-test('audit16 #1: removing a link to a blocker of another project that finished in the window is one unblock (audit 18)', async () => {
+test('removing a link to a blocker of another project that finished in the window is one unblock', async () => {
   const t = mk('T-1', { histories: [unlinkEv(3, 'OT-1')] });
   const finished = mk('OT-1', { done: true, fields: { statuscategorychangedate: hours(8) } });
   const asked = [];
@@ -30,12 +30,12 @@ test('audit16 #1: removing a link to a blocker of another project that finished 
   assert.deepEqual(recentChanges([t], [], now).becameUnblocked, []);
 });
 
-test('audit16 #1: a link that already said Done is not "became blocked" when the lookup found nothing', () => {
+test('a link that already said Done is not "became blocked" when the lookup found nothing', () => {
   const t = mk('T-1', { blockedBy: ['OT-1'], embedded: 'done', histories: [linkEv(2, 'OT-1')] });
   assert.deepEqual(recentChanges([t], [], now).becameBlocked, []);
 });
 
-test('audit16 #1: an existing cross-project blocker reopened in the window blocks again', async () => {
+test('an existing cross-project blocker reopened in the window blocks again', async () => {
   const t = mk('T-1', { blockedBy: ['OT-1'], embedded: 'indeterminate' });
   const reopened = mk('OT-1', { histories: [{ created: hours(4), items: [{ field: 'status', fromString: 'Done', toString: 'In Progress' }] }] });
   const cross = await crossProjectDone([t], [], async () => reopened, { now });
@@ -43,7 +43,7 @@ test('audit16 #1: an existing cross-project blocker reopened in the window block
   assert.deepEqual(recentChanges([t], cross.issues, now).becameBlocked, [{ issue: 'T-1', by: 'OT-1 (reopened)' }]);
 });
 
-test('audit16 #1: two blockers finishing in the window announce the issue once', () => {
+test('two blockers finishing in the window announce the issue once', () => {
   const t = mk('T-1', { blockedBy: ['B-1', 'B-2'], histories: [linkEv(40, 'B-1'), linkEv(40, 'B-2')] });
   const d = ['B-1', 'B-2'].map((k, i) => mk(k, { done: true, fields: { statuscategorychangedate: hours(5 + i) } }));
   const u = recentChanges([t], d, now).becameUnblocked;
@@ -52,7 +52,7 @@ test('audit16 #1: two blockers finishing in the window announce the issue once',
 });
 
 // ---- #2 failed lookup is not "nothing" ----
-test('audit16 #2: a blocker whose lookup failed never gives "Nothing needs unblocking today"', async () => {
+test('a blocker whose lookup failed never gives "Nothing needs unblocking today"', async () => {
   const t = mk('T-1', { blockedBy: ['RL-1'], embedded: 'indeterminate' });
   const get = async () => { const e = new Error('429'); e.status = 429; throw e; };
   const h = await healthReport([t], get, { now });
@@ -63,7 +63,7 @@ test('audit16 #2: a blocker whose lookup failed never gives "Nothing needs unblo
 });
 
 // ---- #3 / #4 joint actions ----
-test('audit16 #3: a ticket with a hidden extra blocker is not freed by its two visible approvals', async () => {
+test('a ticket with a hidden extra blocker is not freed by its two visible approvals', async () => {
   const db = { 'AP-1': mk('AP-1', { assignee: 'Ana' }), 'AP-2': mk('AP-2', { assignee: 'Bea' }) }; // HID-1 is a 404
   const t = mk('T-1', { blockedBy: ['AP-1', 'AP-2', 'HID-1'] });
   const h = await healthReport([t], lookup(db), { now });
@@ -73,7 +73,7 @@ test('audit16 #3: a ticket with a hidden extra blocker is not freed by its two v
   assert.doesNotMatch(joint.line, /Together they free/);
 });
 
-test('audit16 #3: an intermediate ticket and the ticket waiting on it are not both counted as freed', async () => {
+test('an intermediate ticket and the ticket waiting on it are not both counted as freed', async () => {
   const db = { 'AP-1': mk('AP-1'), 'AP-2': mk('AP-2'), 'M-1': mk('M-1', { blockedBy: ['AP-1', 'AP-2'] }) };
   const t = mk('T-1', { blockedBy: ['M-1', 'AP-1', 'AP-2'] });
   const h = await healthReport([t, db['M-1']], lookup(db), { now });
@@ -81,7 +81,7 @@ test('audit16 #3: an intermediate ticket and the ticket waiting on it are not bo
   assert.deepEqual(joint.jointFrees, ['M-1']); // T-1 still waits on M-1
 });
 
-test('audit16 #4: the pair that frees three tickets comes before the pair that frees two', async () => {
+test('the pair that frees three tickets comes before the pair that frees two', async () => {
   const db = {};
   ['A-1', 'A-2', 'B-1', 'B-2'].forEach((k) => { db[k] = mk(k, { assignee: k }); });
   const ts = [['T-1', 'A-1', 'A-2'], ['T-2', 'A-1', 'A-2'], ['T-3', 'B-1', 'B-2'], ['T-4', 'B-1', 'B-2'], ['T-5', 'B-1', 'B-2'], ['T-6', 'T-1'], ['T-7', 'T-2']].map(([k, ...b]) => mk(k, { blockedBy: b })); // A holds up four tickets but frees two
@@ -91,7 +91,7 @@ test('audit16 #4: the pair that frees three tickets comes before the pair that f
   assert.ok(h.graph.nodes.find((n) => n.top).key.startsWith('B-')); // the map headlines the same group
 });
 
-test('audit16 minor: joint wording and the map headline name the whole group', async () => {
+test('joint wording and the map headline name the whole group', async () => {
   const db = { 'A-1': mk('A-1', { assignee: 'Ana' }), 'A-2': mk('A-2', { assignee: 'Bea' }), 'A-3': mk('A-3', { assignee: 'Cy' }) };
   const h = await healthReport([mk('T-1', { blockedBy: ['A-1', 'A-2', 'A-3'] })], lookup(db), { now });
   const a = h.today[0];
@@ -103,7 +103,7 @@ test('audit16 minor: joint wording and the map headline name the whole group', a
 });
 
 // ---- #5 custom workflow ----
-test('audit16 #5: a backlog status no fetched issue sits in is read from the site status list', () => {
+test('a backlog status no fetched issue sits in is read from the site status list', () => {
   const st = (name, cat) => ({ name, statusCategory: { key: cat } });
   // created 30 days ago in Aguardando (waiting), left it 12 h before finishing: half a day of work, not 30 days
   const done = [{ key: 'D-1', fields: { summary: 'd', created: ago(30), resolutiondate: ago(0), status: st('Hecho', 'done') }, changelog: { histories: [[0.5, 'Aguardando', 'En curso'], [0, 'En curso', 'Hecho']].map(([a, f, t]) => ({ created: ago(a), items: [{ field: 'status', fromString: f, toString: t }] })) } }];
@@ -115,13 +115,13 @@ test('audit16 #5: a backlog status no fetched issue sits in is read from the sit
 });
 
 // ---- minors ----
-test('audit16: the picker names why the list is partial', () => {
+test('the picker names why the list is partial', () => {
   assert.match(pickerMessage({ partial: true, why: 'cap', projects: [] }), /more projects than we list/);
   assert.match(pickerMessage({ partial: true, why: 'error', projects: [] }), /failed partway/);
   assert.match(pickerMessage({ partial: true, why: 'slow', projects: [] }), /slow/);
 });
 
-test('audit16: the map age qualifier is checked on a node that exists', () => {
+test('the map age qualifier is checked on a node that exists', () => {
   const cut = mk('C-1', { blockedBy: ['C-2'] }); cut.changelog = { total: 5, histories: [] };
   const g = buildGraph({ open: [cut], cache: new Map([['C-1', cut], ['C-2', mk('C-2')]]), rootBlockers: [], now });
   assert.equal(g.nodes.find((n) => n.key === 'C-1').idleEstimated, true);

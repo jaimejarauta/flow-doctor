@@ -18,7 +18,7 @@ const mk = (key, o = {}) => ({
 const linkEv = (daysAgo, to) => ({ created: ago(daysAgo), items: [{ field: 'Link', toString: `This issue is blocked by ${to}` }] });
 const lookup = (db) => async (k) => { if (!db[k]) { const e = new Error('nf'); e.status = 404; throw e; } return db[k]; };
 
-test('audit8 #1: the map holds the chain the trace fetched and names the same top root as Health', async () => {
+test('the map holds the chain the trace fetched and names the same top root as Health', async () => {
   const db = { 'PAY-1': mk('PAY-1', { blockedBy: ['SEC-1'] }), 'SEC-1': mk('SEC-1', { blockedBy: ['SEC-2'], embed: true }), 'SEC-2': mk('SEC-2') };
   const h = await healthReport([db['PAY-1'], db['SEC-1']], lookup(db), { now });
   assert.equal(h.rootBlockers[0].key, 'SEC-2');
@@ -29,7 +29,7 @@ test('audit8 #1: the map holds the chain the trace fetched and names the same to
   assert.equal(h2.graph.nodes.find((n) => n.top)?.key, 'SEC-2');
 });
 
-test('audit8 #2: embedded open link statuses do not let older tickets use up the trace slots', async () => {
+test('embedded open link statuses do not let older tickets use up the trace slots', async () => {
   const db = { 'SEC-A': mk('SEC-A'), 'SEC-B': mk('SEC-B'), 'SEC-C': mk('SEC-C') };
   const open = [];
   for (let i = 0; i < 10; i++) open.push(mk(`OLD-${i}`, { blockedBy: [i % 2 ? 'SEC-A' : 'SEC-B'], embed: true }));
@@ -39,7 +39,7 @@ test('audit8 #2: embedded open link statuses do not let older tickets use up the
   assert.equal(h.today[0].unblocks.length, 20);
 });
 
-test('audit8 #3: no delivery estimate when the open search was cut, and no "85%" wording', () => {
+test('no delivery estimate when the open search was cut, and no "85%" wording', () => {
   const done = [{ key: 'D-1', fields: { created: ago(30), resolutiondate: ago(3), summary: 'd', status: { statusCategory: { key: 'done' } } } }];
   const cut = impactSetup({ issues: [mk('AA-1')], truncated: true }, { issues: done, truncated: false, unavailable: false }, now);
   assert.equal(cut.impact, null);
@@ -48,7 +48,7 @@ test('audit8 #3: no delivery estimate when the open search was cut, and no "85%"
   assert.equal(typeof ok.impact, 'function');
 });
 
-test('audit8 #4: stand-up reads key; adding a second blocker is not "became blocked"; missing changelogs are not "no change"', () => {
+test('stand-up reads key; adding a second blocker is not "became blocked"; missing changelogs are not "no change"', () => {
   const stuck = stuckReport([{ ...mk('AA-1', { assignee: 'Ana' }), changelog: { total: 0, histories: [] } }], 7, now);
   const clean = { today: [], stuck, unverifiedBlockedCount: 0, unverifiedBlocked: [], restrictedBlockers: [], partial: false };
   const none = { becameBlocked: [], becameUnblocked: [], stillBlocked: [] };
@@ -65,7 +65,7 @@ test('audit8 #4: stand-up reads key; adding a second blocker is not "became bloc
   assert.deepEqual(recentChanges(fresh, [], now).becameBlocked.map((x) => x.issue), ['XX-2']);
 });
 
-test('audit8 #5: a root counts issue-days only from when the chain through it existed', async () => {
+test('a root counts issue-days only from when the chain through it existed', async () => {
   const db = {
     'AA-1': mk('AA-1', { blockedBy: ['BB-1'], embed: true, log: { total: 1, histories: [linkEv(30, 'BB-1')] } }),
     'BB-1': mk('BB-1', { blockedBy: ['CC-1'], embed: true, log: { total: 1, histories: [linkEv(1, 'CC-1')] } }),
@@ -76,7 +76,7 @@ test('audit8 #5: a root counts issue-days only from when the chain through it ex
   assert.equal(c.issueDaysWaiting, 2); // A-1 1 day, B-1 1 day; not 31
 });
 
-test('audit8 minor: map hover lists every freed ticket; two approvals both needed are one headline', async () => {
+test('map hover lists every freed ticket; two approvals both needed are one headline', async () => {
   const db = { 'SEC-A': mk('SEC-A', { assignee: 'Ana' }) };
   const open = Array.from({ length: 26 }, (_, i) => mk(`T-${i}`, { blockedBy: ['SEC-A'], embed: true }));
   const h = await healthReport(open, lookup(db), { now });
