@@ -578,6 +578,7 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
       ownerLine: group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`,
       line: `Fix ${group.join(' and ')} today.${group.length > 1 ? ` ${anyAlone ? '' : `${group.length > 2 ? 'None' : 'Neither'} frees anything alone`}${r.groupFrees.length ? `${anyAlone ? '' : '. '}${once ? `Once ${once.slice(5)}, together` : 'Together'} they free ${n(r.groupFrees.length, 'issue')}` : ''}: ${r.needsLine}.` : r.afterFrees ? ` ${once ? `Once ${once.slice(5)}` : 'After the earlier actions'}, it frees ${n(r.groupFrees.length, 'issue')}.` : r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : ''} ${group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
       why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.${waited}${undated}`,
+      freesLine: `${effect}.`, // the panel's short line; `why` adds status, age and link age
       issueDaysWaiting: r.issueDaysWaiting,
       deliveryImpactDays: r.deliveryImpactDays,
       deliveryImpactCaveat: r.deliveryImpactCaveat,
