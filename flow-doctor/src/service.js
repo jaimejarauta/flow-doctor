@@ -39,7 +39,7 @@ const getIssue = (k) => jira(route`/rest/api/3/issue/${k}?fields=${FIELDS}&expan
 const openJql = (p) => `project = "${p}" AND statusCategory != Done`;
 
 // No page arrived (timeout or error): the data is unavailable, which is not the same as a healthy project.
-const UNAVAILABLE = (extra = {}, error) => ({ unavailable: true, partial: true, fetched: 0, message: /^Jira \d{3}|^Jira request failed/.test(error ?? '') ? error : "Couldn't read issues in time, try again", ...extra });
+const UNAVAILABLE = (extra = {}, error) => ({ unavailable: true, partial: true, fetched: 0, message: /^Jira \d{3}|^Jira request failed/.test(error ?? '') ? error : 'Could not read the issues in time. Try again.', ...extra });
 
 export async function stuck({ projectKey: p, days = 7 }) {
   p = projectKey(p);
