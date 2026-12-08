@@ -1,0 +1,15 @@
+Here is a problem every software team knows. The billing migration is late, and Jira shows it as blocked. It waits on new servers, and the servers wait on a security review. That review is the root blocker. It waits on nothing, but it holds up everything behind it. Flow Doctor finds that issue for you, and names who should clear it.
+
+Here we can see its Flow health page, on a small test project. At the top is one action: clear CHK-2 first. Nobody owns it, and clearing it frees two issues. Below, a table lists every root blocker, biggest first, with its owner. The health score is eighty out of a hundred. Blocked work cost it points.
+
+Now let's look at the Flow and forecast tab. It shows how long work takes, and when the open work is likely to be done. This test project is new, with no finished work yet, so the tab says so instead of guessing.
+
+The Stand-up tab gives a few sentences to read out at the daily meeting. First, what to fix today. Then, which issues became blocked in the last day.
+
+Now let's open the Blocker map. It draws how issues wait on each other. The ringed square is the root blocker. Point at it to see its owner, and what it frees.
+
+Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud. It reads your Jira data, never changes it, and stores nothing. The same answers also go to AI assistants through M C P: a standard way for them to use tools.
+
+Now let's see an AI assistant use it. Here it calls Flow Doctor on the test project. Look at the line that starts with today. It names the security review, and says nobody owns it. Next, we mark that review as done in Jira. Then we ask again. The score is a hundred, and nothing is left to unblock.
+
+Flow Doctor shows what to clear first, and who to ask, in Jira or through your AI assistant.
