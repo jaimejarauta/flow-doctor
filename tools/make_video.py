@@ -13,6 +13,9 @@ The Jira page in v2 and v4 is docs/video/assets/flow-health-ft.png: a screenshot
 The callouts in tools/video_v4.html are placed by hand on that picture. v1 instead shows build/jira/health.png from
 tools/record_jira.py, or a frame marked PLACEHOLDER when that file is missing.
 
+v5 (the plain-language cut) shows the four Devpost screenshots in docs/shots instead of that picture, and adds one note per step
+of the MCP scene (NOTES in tools/narration_v5.py).
+
 What is on screen and where it comes from:
  - the chain and "unblock today" card: the seed project (flow-doctor/fixtures/demo-issues.json) run through the app's own
    healthReport and traceBlockers at build time. The fixture has no owner names, so the name on the card is made up.
@@ -97,13 +100,14 @@ def collect():
 
 def timeline():
     """scene -> start, dur and beats (t0, t1 inside the scene, caption), from the length of each spoken sentence."""
-    tl, start = {}, 0.0
+    tl, start, notes = {}, 0.0, getattr(N, "NOTES", {})
     for name, beats in NARR.items():
         t, bs = LEAD, []
         for spoken, cap in beats:
             if not clip(spoken).exists(): sys.exit(f"no voice clip for {spoken!r}: run tools/tts_kokoro.py {VER} first")
             with wave.open(str(clip(spoken))) as w: d = w.getnframes() / SR
             bs.append({"t0": round(t, 3), "t1": round(t + d, 3), "cap": cap}); t += d + GAP
+            if notes.get(name): bs[-1]["note"] = notes[name][len(bs) - 1]
         d = round((t - GAP + TAIL + N.EXTRA.get(name, 0)) * FPS) / FPS
         tl[name] = {"start": start, "dur": d, "beats": bs}; start += d
     return tl, start
@@ -157,21 +161,23 @@ VIDEO = {"assistant": MCP}  # scenes that are a recorded clip: only the captions
 ZOOM = "crop=1560:877:0:0,scale=1920:1080"  # the terminal text sits top-left and is small: enlarge it, keeping the last line above the captions
 
 
-HOLD_AT, HOLD_FOR = 8.5, 2.0  # the clip waits 2 s before the "jira move" step, so "We mark that review as done" is spoken as it appears
+HOLD_AT, HOLD_FOR = getattr(N, "HOLD", (8.5, 2.0))  # the clip waits before its "jira move" step, so "we mark that review as done" is spoken as it appears
 
 
 def render_video(name, sc, out, pg):
-    """Caption images from the page (transparent), laid over the clip by ffmpeg. The clip is sped up to fit the scene, or its last frame is held."""
+    """Caption and note images from the page (transparent), laid over the clip by ffmpeg. The clip is sped up to fit the scene, or its last frame is held."""
     pg.evaluate("() => { document.getElementById('stage').style.background = 'none'; document.body.style.background = 'none'; document.documentElement.style.background = 'none' }")
     imgs, cmd, fx, last = [], [FFMPEG, "-y", "-loglevel", "error", "-i", str(VIDEO[name])], [], "v"
     clipd = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(VIDEO[name])]))
     speed = max(1.0, (clipd + HOLD_FOR) / sc["dur"]); fx.append(f"[0:v]split[p][q];[p]trim=end={HOLD_AT},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={HOLD_FOR}[p1];[q]trim=start={HOLD_AT},setpts=PTS-STARTPTS[q1];"
               f"[p1][q1]concat=n=2:v=1:a=0,setpts=PTS/{speed:.5f},{ZOOM},tpad=stop_mode=clone:stop_duration=30,format=yuv420p[v0]"); last = "v0"
     for i, b in enumerate(sc["beats"]):
-        pg.evaluate("([s, t]) => render(s, t)", [name, (b["t0"] + b["t1"]) / 2]); f = B / f"{name}_cap{i}.png"
-        pg.locator("#cap").screenshot(path=str(f), omit_background=True); box = pg.locator("#cap").bounding_box(); imgs += ["-i", str(f)]
+        pg.evaluate("([s, t]) => render(s, t)", [name, (b["t0"] + b["t1"]) / 2])
         t0, t1 = max(b["t0"] - .15, 0), b["t1"] + .25 if i == len(sc["beats"]) - 1 else sc["beats"][i + 1]["t0"] - .15
-        fx.append(f"[{last}][{i + 1}:v]overlay={box['x']:.1f}:{box['y']:.1f}:enable='between(t,{t0:.3f},{t1:.3f})'[v{i + 1}]"); last = f"v{i + 1}"
+        for el in ["#cap", "#note"] if b.get("note") else ["#cap"]:  # a note stays up as long as its caption
+            f = B / f"{name}_{el[1:]}{i}.png"; pg.locator(el).screenshot(path=str(f), omit_background=True); box = pg.locator(el).bounding_box()
+            imgs += ["-i", str(f)]; k = len(imgs) // 2
+            fx.append(f"[{last}][{k}:v]overlay={box['x']:.1f}:{box['y']:.1f}:enable='between(t,{t0:.3f},{t1:.3f})'[v{k}]"); last = f"v{k}"
     cmd += imgs + ["-filter_complex", ";".join(fx), "-map", f"[{last}]", "-t", f"{sc['dur']:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-f", "mp4", str(out)]
     subprocess.run(cmd, check=True)
 
