@@ -132,8 +132,8 @@ const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a 
 export function forecast(weekly, remaining, { trials = 10000, seed = 42, now = Date.now(), maxWeeks = 104 } = {}) {
   const date = (w) => (w == null ? null : new Date(now + w * 7 * DAY).toISOString().slice(0, 10)); // UTC calendar date
   if (remaining <= 0) return { remaining, trials: 0, dateBasis: 'UTC', weeks: { p50: 0, p85: 0, p95: 0 }, confidence: { p50: date(0), p85: date(0), p95: date(0) }, horizonWeeks: maxWeeks };
-  if (!weekly.length) return { remaining, trials: 0, error: 'History read covers less than one full week: cannot forecast' };
-  if (!weekly.some((x) => x > 0)) return { remaining, trials: 0, error: 'No completed issues in the history window: cannot forecast' };
+  if (!weekly.length) return { remaining, trials: 0, error: 'No forecast yet: the history we read covers less than one full week.' };
+  if (!weekly.some((x) => x > 0)) return { remaining, trials: 0, error: 'No forecast yet: no issue was finished in the weeks we read.' };
   const rnd = mulberry32(seed), res = [];
   for (let t = 0; t < trials; t++) {
     let left = remaining, w = 0;
@@ -201,9 +201,9 @@ export function forecastFor(done, open, { now = Date.now(), remaining, doneTrunc
   const n = explicit ? remaining : open.length;
   // A cut open search never makes the forecast rosier: with nothing read, the history window is unknown, so we return no forecast.
   const fc = openTruncated && !open.length
-    ? { remaining: n, trials: 0, error: 'Could not read open issues in time: try again' }
+    ? { remaining: n, trials: 0, error: 'Could not read the open issues in time. Try again.' }
     : openTruncated && !explicit
-    ? { remaining: n, trials: 0, error: `Open backlog exceeds ${open.length} fetched issues: pass "remaining" explicitly` }
+    ? { remaining: n, trials: 0, error: `There are more than ${open.length} open issues, more than we can read. To forecast, pass "remaining", the number of open issues.` }
     : forecast(weeklyThroughput(done, weeks, now), n, { now });
   // A cut history read keeps only the newest weeks, which can look much faster than the whole period. Never present that as a normal forecast.
   if (doneTruncated && fc.sample) return { ...fc, estimated: true, sample: { ...fc.sample, small: true }, throughputWeeksUsed: weeks };
