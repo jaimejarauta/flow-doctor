@@ -94,23 +94,32 @@ How flow metrics are computed:
 - Work starts at the first status that is not backlog. Issues with no known start are left out of cycle stats, and the excluded count is reported.
 - "Done" means the Done status category, so issues without a Resolution count.
 - Done issues with no completion time are left out (`excludedNoCompletion`).
-- Waiting time follows one rule. A status counts as waiting if its name looks like blocked, waiting, hold, pending, review or queue (also the common Spanish words), or if it is a backlog status such as Backlog, To Do, Por hacer, Pendiente, Open or Triage. When an issue is sitting in a status now, Jira tells us that status's category, and the category wins over the name. Jira's status list is read for the whole site and matched by status id, so a status no issue sits in today, and two statuses with one name, are classified correctly. If that list cannot be read, or a status has no category and no familiar name, it counts as work, and the report lists it in `unclassifiedStatuses` and How we count on the Flow tab says so. The statuses counted as waiting are listed in `waitingStatuses` and under How we count on the Flow and forecast tab. There is no per-site setting, so flow efficiency is an estimate from status names, not measured working time: a review status counts as waiting even while someone reviews, and a custom approval step counts as work.
+- Waiting time follows one rule. A status counts as waiting if its name looks like blocked, waiting, hold, pending, review or queue (also the common Spanish words), or if it is a backlog status such as Backlog, To Do, Por hacer, Pendiente, Open or Triage. When an issue is sitting in a status now, Jira tells us that status's category, and the category decides whether it is backlog. A review or wait-like name still counts as waiting even if its category is In Progress. Jira's status list is read for the whole site and matched by status id, so a status no issue sits in today, and two statuses with one name, are classified correctly. If that list cannot be read, or a status has no category and no familiar name, it counts as work, and the report lists it in `unclassifiedStatuses` and How we count on the Flow tab says so. The statuses counted as waiting are listed in `waitingStatuses` and under How we count on the Flow and forecast tab. There is no per-site setting, so flow efficiency is an estimate from status names, not measured working time: a review status counts as waiting even while someone reviews, and a custom approval step counts as work.
 - The forecast resamples weekly throughput and returns the weeks it used (`throughputWeeksUsed`, at most 12). The window starts at the oldest created issue it fetched, so a young project gets no empty weeks. Dates hold only if throughput stays like that sample and scope is fixed. A run that does not finish within two years has a null date.
+
+## MCP demo in the video
+
+The terminal scene is a replay of real MCP client calls to the deployed app on a test project, laid out as a terminal. It is not a live screen capture.
 
 ## Size of the answer
 
-On our 74-issue NOVA test project, the project-health answer is about 8 KB, while the issue and history data it is worked out from is about 53 KB, so the assistant reads the answer, not the raw data. Run `npm run bench` in `flow-doctor` to check; it is offline and counts only the fields Flow Doctor asks Jira for, so a plain Jira client would read more.
+On our 74-issue NOVA test project, the project-health answer is about 8 KB, while the issue and history data it is worked out from is about 53 KB, so the assistant reads the answer, not the raw data. Run `npm run bench` in `flow-doctor` to check; it is offline and measures a synthetic fixture: both sizes are of generated payloads, not live Jira responses, and the mock does not filter fields.
 
 ## Contributor setup (your own copy)
 
 Judges do not need this. It builds your own copy of the app under your Atlassian account.
 
-Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24, the latest release on npm (`npm view @forge/cli version`).
+Tested with Forge CLI 16.0.0 (`npm i -g @forge/cli@16.0.0`) on Node 24. It was the latest npm release when we checked on 2026-12-08 (`npm view @forge/cli version`).
 
-`forge lint` passes ("No issues found") but does not check the manifest against the schema. The schema bundled with the CLI (`@forge/manifest` 13.9.1) does not know `app.rovo`, so a schema check fails until a CLI release catches up. The `next` and `experimental` releases do not know it either. Check it yourself:
+`forge lint` passes ("No issues found") but does not check the manifest against the schema. The schema bundled with the CLI (`@forge/manifest` 13.9.1) does not know `app.rovo`, so a schema check fails until a CLI release catches up. The `next` and `experimental` releases did not know it either on 2026-12-08. Check it yourself:
 
 ```
 cd flow-doctor && node scripts/check-manifest.mjs
+```
+
+Expected output:
+
+```
 /app has an unknown property: rovo
 manifest does not validate against this CLI schema
 ```

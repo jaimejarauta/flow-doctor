@@ -8,7 +8,7 @@
 
 **Bonus category:** Best app with Atlassian MCP (`rovo:mcp`, with open-source `skill.md`)
 
-**Video (public YouTube, under 5 min):** https://youtu.be/Wq0OInj7PcE (the v4 cut, 1:29: animated explainer, a screenshot of the Flow health page, and live calls from an AI assistant to the deployed app on a test project)
+**Video (public YouTube, under 5 min):** https://youtu.be/Wq0OInj7PcE (the v4 cut, 1:29: animated explainer, a screenshot of the Flow health page, and a replay of real MCP client calls to the deployed app on a test project, laid out as a terminal)
 
 **Install link (Forge "start sharing your app"):** [INSTALL_LINK]
 
@@ -42,7 +42,7 @@ The app is a Forge app with a `rovo:mcp` module, its actions, and a Jira project
 ### Bonus: Best app with Atlassian MCP
 The same read-only logic powers the Jira page and the assistant tools, so both give the same answer. `skill.md` is an open-source skill for other agents. It maps questions to tools and says what an agent must tell the user when data is missing or partial.
 
-On our 74-issue NOVA test project, the project-health answer is about 8 KB, while the issue and history data it is worked out from is about 53 KB, so the assistant reads the answer, not the raw data. Run `npm run bench` in `flow-doctor` to check; it is offline and counts only the fields Flow Doctor asks Jira for, so a plain Jira client would read more.
+On our 74-issue NOVA test project, the project-health answer is about 8 KB, while the issue and history data it is worked out from is about 53 KB, so the assistant reads the answer, not the raw data. Run `npm run bench` in `flow-doctor` to check; it is offline and measures a synthetic fixture: both sizes are of generated payloads, not live Jira responses, and the mock does not filter fields.
 
 ### How it differs
 Many tools draw blocker chains, and many forecast delivery. We join the two as a short to-do list rather than a dashboard: one blocker, its owner, and what clearing it moves.
@@ -70,13 +70,15 @@ Write actions behind confirmation, such as assigning an owner. We did not build 
    2. Each user opens Flow health once, so they have an app consent entry (id.atlassian.com/manage-profile/apps). Without it, client calls can fail.
    3. Connect Rovo Studio or an MCP client with the command and endpoint in the README's agent setup. Authorize in the browser and pick the same site.
    4. Ask "Give me a health check of KEY and tell me what to unblock first." The `today` list holds the same action.
-6. Empty states: with no blocked issues the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blockers we could not check". Forecasts need Done issues from the last 84 days.
-7. Optional, last: move KEY-2 to Done, then refresh (refresh again if the old result shows). The Health tab now says "Nothing to unblock" and the score rises from 80 to 100. The map then has no highlighted root, which is correct.
+6. Empty states: with a complete read and no blocked issues, no stuck actions and no unchecked blockers, the page says "Nothing to unblock"; with blocked issues that wait on each other in a loop it says "No single blocker to clear"; with issues that wait only on hidden blockers it says "Blockers we could not check". Forecasts need Done issues from the last 84 days.
+7. Optional, last: move KEY-2 to Done, then refresh (refresh again if the old result shows). With nothing else stuck, the Health tab now says "Nothing to unblock" and the score rises from 80 to 100. The map then has no highlighted root, which is correct.
+
+8. Second path, forecast and delivery impact (optional, about 15 minutes; the three-issue test cannot show them). The estimate needs a blocker stuck at least 7 days and finished issues from the last 84 days. In a separate project, import a CSV with Created and Resolved dates in the past (steps in [docs/demo-data.md](demo-data.md)): about 40 Done issues resolved over 8 to 12 weeks (3 to 8 a week), about 12 open issues created 3 to 6 weeks ago, and one open, unassigned issue "Approve the security review" that 3 other open issues are "blocked by" (add the links in Jira). Open **Flow health**. Expected: the Flow and forecast tab shows delivery dates for 50, 85 and 95%; the Health tab names the security review, and its first action adds "Clearing it brings the delivery date about N weeks closer in this scenario." (or says the date does not move by a whole week, or why there is no estimate). If Jira sets the Resolved date to the import day, the weekly history is missing and no forecast appears: that is the import, not a Flow Doctor error.
 
 ## Third party / AI tools statement
 - Third party: four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit's dependency tree (`@forge/react`) and is not a direct dependency. The Blocker map page is bundled from source and includes parts of lodash and tslib (licence texts in `flow-doctor/static/map/dist/THIRD_PARTY_NOTICES.txt`). No other runtime dependencies. No external services or LLM calls at runtime.
 - AI tools: AI coding assistants helped write the code and docs under our direction. The demo video voice is generated locally with the Kokoro-82M text-to-speech model (voice `af_heart`). No API keys are needed or committed.
-- Example data: the billing-migration chain in the video is an example from seed data. The MCP scene is a terminal layout of real, live calls to the deployed app on a test project (CHK): ask, the app names the blocker, the blocker is moved to Done in Jira, ask again. It is not a screen capture. The Jira page in the video is a screenshot of the test site, not a screen recording.
+- Example data: the billing-migration chain in the video is an example from seed data. The MCP scene is a replay, laid out as a terminal, of real MCP client calls to the deployed app on a test project (CHK): ask, the app names the blocker, the blocker is moved to Done in Jira, ask again. It is not a screen capture. The Jira page in the video is a screenshot of the test site, not a screen recording.
 - Data: Flow Doctor stores no Jira data; the app has no external egress. An MCP client you connect receives the tool results you request and applies its own policy (PRIVACY.md).
 
 ## Screenshots to upload
