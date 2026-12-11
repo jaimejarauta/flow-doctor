@@ -1,5 +1,5 @@
-import { historyComplete, BACKLOG_NAME, categoryMap } from './core.js';
-export { categoryMap };
+import { historyComplete, BACKLOG_NAME, categoryMap, completedAt } from './core.js';
+export { categoryMap, completedAt };
 // Flow analytics: cycle-time distribution, flow efficiency, aging WIP, Monte Carlo forecast.
 // Pure + deterministic (seeded PRNG) so it is unit-testable offline.
 const DAY = 86400000;
@@ -19,13 +19,6 @@ const TERMINAL = /^(done|closed|resolved|completed?|released|hecho|cerrad[oa]|re
 const terminalTest = (issue, cats) => {
   const fin = issue.fields.status?.statusCategory?.key === 'done' ? issue.fields.status : null;
   return (name, id) => (fin && (id != null && fin.id != null ? id === fin.id : name === fin.name)) || (catOf(cats, name, id) ? catOf(cats, name, id) === 'done' : TERMINAL.test(name ?? ''));
-};
-
-/** Completion time of a finished issue: the last transition into its (done) status category, so a reopened-and-redone issue uses its latest completion. Falls back to Resolution date. */
-export const completedAt = (i) => {
-  // Each candidate is validated on its own, so an unparseable category date does not hide a valid Resolution date.
-  const t = [i.fields.statuscategorychangedate, i.fields.resolutiondate].map((d) => Date.parse(d)).find((x) => !Number.isNaN(x));
-  return t ?? null;
 };
 
 /** Status intervals [{status,from,to}] from the changelog. Ends at completion (finished) or now; later transitions are ignored. */

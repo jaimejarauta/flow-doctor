@@ -151,8 +151,19 @@ export function suggestedLinks(open) {
   return out.sort((a, b) => (b.kind === 'blocked-by') - (a.kind === 'blocked-by'));
 }
 
-// Completion time as the forecast reads it: the status-category change first, then the Resolution date.
-const doneAt = (d) => [d.fields.statuscategorychangedate, d.fields.resolutiondate].map((x) => Date.parse(x)).find((x) => !Number.isNaN(x)) ?? null;
+/**
+ * Completion time as the forecast reads it: the last status-category change, else the Resolution date.
+ * A CSV import stamps the category date at import time and leaves the real finish in Resolution. So when the stamp is more than a day after
+ * Resolution and no status change in the changelog backs it, it is not a transition: Resolution wins.
+ */
+export const completedAt = (d) => {
+  const [s, r] = [d.fields.statuscategorychangedate, d.fields.resolutiondate].map((x) => Date.parse(x));
+  if (Number.isNaN(s)) return Number.isNaN(r) ? null : r;
+  if (Number.isNaN(r) || s - r <= 86400000) return s;
+  const backed = (d.changelog?.histories ?? []).some((h) => Math.abs(Date.parse(h.created) - s) <= 86400000 && h.items?.some((x) => x.field === 'status'));
+  return backed ? s : r;
+};
+const doneAt = completedAt;
 export const BACKLOG_NAME = /^((product )?backlog|to ?do|por hacer|pendiente|a hacer|abierto|nuevo|open|icebox|new|triage|selected( for development)?|ready( for (dev(elopment)?|sprint|work|refinement))?)$/i; // statuses before work starts
 const DONE_NAME = /^(done|closed|resolved|completed?|released|hecho|cerrad[oa]|resuelt[oa]|finalizad[oa])$/i; // a status an issue is reopened from (by name: the changelog has no categories)
 
@@ -205,8 +216,8 @@ function statusIsDone(x, cats) {
 function stateAt(c, since, cats) {
   if (!historyComplete(c)) {
     if (!isDone(c)) return 'unknown';
-    const t = doneAt(c); // no full history: a finish inside the window is taken as open before it
-    return t == null ? 'unknown' : t >= since ? 'open' : 'done';
+    const t = doneAt(c); // no history at all: a finish inside the window is taken as open before it. A history that was cut short may hide a reopen, so then it is unknown
+    return t == null ? 'unknown' : t < since ? 'done' : c.changelog ? 'unknown' : 'open';
   }
   const inWin = (c.changelog.histories ?? []).filter((h) => Date.parse(h.created) >= since).sort((x, y) => Date.parse(x.created) - Date.parse(y.created));
   const first = inWin.flatMap((h) => (h.items ?? []).filter((x) => x.field === 'status'))[0];
