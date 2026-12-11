@@ -148,3 +148,19 @@ test('the service marks an unread status list', async () => {
   const svc = readFileSync(new URL('../src/service.js', import.meta.url), 'utf8');
   assert.match(svc, /statusesUnread: !Array\.isArray\(statuses\)/);
 });
+
+test('a cut-short blocker history that may hide a reopen is unknown, not an unblock', () => {
+  const t = mk('T-1', { histories: [unlinkEv(10, 'BK-1')] });
+  const cut = mk('BK-1', { done: true, fields: { statuscategorychangedate: hours(3) }, changelog: { total: 5, histories: [] } }); // finished again 3 h ago; the earlier reopen is missing
+  const c = recentChanges([t], [cut], now);
+  assert.deepEqual(c.becameUnblocked, []);
+});
+
+test('CSV import: a category stamp at import time does not replace the real finish date', async () => {
+  const { completedAt, weeklyThroughput } = await import('../src/flow.js');
+  const imp = mk('IM-1', { done: true, fields: { statuscategorychangedate: ago(1), resolutiondate: ago(50) } }); // no status change in the changelog
+  assert.equal(completedAt(imp), Date.parse(ago(50)));
+  assert.deepEqual(weeklyThroughput([imp], 8, now).map((x) => x > 0), [false, false, false, false, false, false, false, true]);
+  const reopened = mk('IM-2', { done: true, fields: { statuscategorychangedate: ago(1), resolutiondate: ago(50) }, histories: [{ created: ago(1), items: [{ field: 'status', fromString: 'In Progress', toString: 'Done' }] }] });
+  assert.equal(completedAt(reopened), Date.parse(ago(1))); // a real transition backs the stamp
+});
