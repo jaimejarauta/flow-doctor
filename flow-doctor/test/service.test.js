@@ -80,3 +80,16 @@ test('a lower-case project key is upper-cased before the JQL, and days: null mea
   assert.ok(urls.some((u) => u.includes('project = "AB"')), urls.join('\n'));
   await assert.rejects(svc.stuck({ projectKey: 'a b' }), /Invalid project key/);
 });
+
+test('project-health: a cut finished-issue search is partial, with doneTruncated', async () => {
+  const { default: api } = await import('@forge/api');
+  const svc = await import('../src/service.js');
+  const mk = (n) => ({ key: `AB-${n}`, fields: { summary: 's', created: new Date().toISOString(), status: { name: 'Done', statusCategory: { key: 'done' } }, issuelinks: [] } });
+  const site = (u) => (u.includes('/search/jql') ? (/statusCategory(%20|\+)%3D(%20|\+)Done/.test(u) ? { issues: [mk(1)], nextPageToken: 'more' } : { issues: [] }) : { status: 404 });
+  const r = await mockJira(api, site, () => svc.health({ projectKey: 'AB' }));
+  assert.deepEqual([r.partial, r.doneTruncated], [true, true]);
+  const ok = await mockJira(api, (u) => (u.includes('/search/jql') ? { issues: [] } : { status: 404 }), () => svc.health({ projectKey: 'AB' }));
+  assert.equal(ok.partial, false);
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /h\.doneTruncated/); // the panel shows it
+});
