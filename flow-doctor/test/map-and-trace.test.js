@@ -90,3 +90,10 @@ test('map hover lists every freed ticket; two approvals both needed are one head
   assert.match(h2.today[0].line, /AP-1 and AP-2/);
   assert.ok(!/frees 0|frees nothing/.test(h2.today[0].line));
 });
+
+test('third-party notices cover every bundled package, iframe-resizer included', async () => {
+  const { readFileSync } = await import('node:fs');
+  const n = readFileSync(new URL('../static/map/dist/THIRD_PARTY_NOTICES.txt', import.meta.url), 'utf8');
+  for (const p of ['lodash', 'tslib', 'iframe-resizer']) assert.match(n, new RegExp(`== ${p} ==`));
+  assert.match(n, /David J\. Bradshaw[\s\S]*Permission is hereby granted/);
+});
