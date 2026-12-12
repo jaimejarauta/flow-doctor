@@ -1,0 +1,220 @@
+<!doctype html>
+<!-- Stage for the v6 demo video (the problem first, then one scene per part of the app: Health, Flow and forecast, Stand-up, Blocker map, then the live MCP calls). tools/make_video.py loads this page, calls init(D, TL) with the data it checked and the
+     narration timeline, then render(scene, t) once per frame and screenshots. Every animation is a CSS animation seeked
+     to t, so frames are deterministic. No external assets. An element's data-a lists its cues as name@beat+offset. -->
+<meta charset="utf-8">
+<style>
+:root{--bg:#f7f8f9;--card:#fff;--line:#dcdfe4;--fg:#172b4d;--mut:#626f86;--acc:#0c66e4;--red:#c9372c;--redbg:#ffeceb;--green:#216e4e;--greenbg:#dcfff1;
+  --sans:-apple-system,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;--mono:"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg)}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+.scene{position:absolute;left:0;top:0;width:1920px;height:1080px;display:none;animation:fade .35s ease both}
+.scene.on{display:block}
+.scene>*,.abs{position:absolute}
+/* captions: a tight dark box around the text only, low in the picture */
+#cap{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:max-content;max-width:1500px;padding:8px 20px;border-radius:6px;background:rgba(9,30,66,.88);text-align:center;font-size:29px;line-height:1.3;color:#fff}
+#cap:empty{display:none}
+h1{margin:0;left:110px;top:60px;font-size:68px;font-weight:700;letter-spacing:-1.2px;white-space:nowrap}
+h1 em,.acc{font-style:normal;color:var(--acc)}
+.mut{color:var(--mut)}.red{color:var(--red)}.c{left:0;width:1920px;text-align:center}
+.note{left:110px;top:940px;font-size:24px;color:var(--mut)}
+.card{background:var(--card);border:3px solid var(--line);border-radius:16px;box-shadow:0 2px 6px rgba(9,30,66,.08)}
+.tk{width:460px;height:190px}
+.tk small{position:absolute;left:28px;top:22px;font-size:20px;font-weight:600;letter-spacing:2px;color:var(--mut)}
+.tk b{position:absolute;left:28px;top:54px;font-size:42px;letter-spacing:-.5px;white-space:nowrap}
+.loz{position:absolute;left:28px;bottom:24px;font-size:22px;font-weight:700;letter-spacing:1px;padding:5px 12px;border-radius:6px;background:var(--line);color:#44546f;white-space:nowrap}
+.loz.r{background:var(--redbg);color:#ae2e24}.loz.g{background:var(--greenbg);color:var(--green)}.loz.root{background:var(--red);color:#fff}
+.arrow{width:124px;height:5px;background:currentColor;color:#8590a2}
+.arrow::after{content:"";position:absolute;right:-4px;top:-10px;border-left:20px solid currentColor;border-top:12px solid transparent;border-bottom:12px solid transparent}
+.arrow span{position:absolute;left:-8px;top:-44px;width:140px;text-align:center;font-size:24px;color:var(--mut)}
+/* intro board */
+.col{width:330px;height:560px;background:#f1f2f4;border-radius:14px}
+.col>span{position:absolute;left:22px;top:18px;font-size:22px;font-weight:700;letter-spacing:1.5px;color:var(--mut)}
+.mini{left:18px;width:294px;height:96px;border-width:2px;border-radius:10px}
+.mini i{position:absolute;left:18px;top:22px;height:14px;border-radius:7px;background:#c1c7d0}
+.mini i+i{top:54px;background:#dcdfe4}
+.def b{display:block;font-size:84px;letter-spacing:-2px;line-height:1}.def span{display:block;font-size:40px;margin-top:12px;color:var(--mut)}
+/* real screenshot: zoomed and panned inside the window, with spotlight callouts that move with it */
+.win{left:110px;top:170px;width:1700px;height:764px;overflow:hidden;border-radius:14px}
+.call{border:5px solid var(--acc);border-radius:12px;box-shadow:0 0 0 3000px rgba(9,30,66,.28)}
+.call.ring{box-shadow:none}
+.ring{border:2.5px solid var(--acc);border-radius:6px}
+/* note beside the terminal clip: what the command does and which line to read */
+#note{position:absolute;left:1290px;top:650px;width:560px;padding:18px 24px;border-radius:8px;background:#fff7d6;color:#172b4d;font-size:30px;line-height:1.35;border-left:6px solid #e2b203}
+#note:empty{display:none}
+/* how it is built */
+.box{width:340px;height:210px}.box b{position:absolute;left:28px;top:26px;font-size:44px;letter-spacing:-.5px;white-space:nowrap}
+.box span{position:absolute;left:28px;top:92px;font-size:28px;line-height:1.3;color:var(--mut);white-space:nowrap}
+.wire{left:0;top:0;width:1920px;height:1008px}.wire line{stroke:#8590a2;stroke-width:5}
+/* score */
+.num{left:240px;top:170px;width:470px;text-align:right;font-size:230px;font-weight:700;letter-spacing:-8px;line-height:1}
+.track{left:260px;top:470px;width:1400px;height:64px;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(135deg,#f5b5ae 0 12px,var(--redbg) 12px 24px)}
+.track div{height:100%;width:100%;background:var(--acc)}
+.why{width:440px;height:170px}.why b{position:absolute;left:28px;top:30px;font-size:42px}.why span{position:absolute;left:28px;top:96px;font-size:28px;color:var(--mut)}
+/* tool result */
+.code{padding:22px 32px;background:#091e42;border-color:#091e42}
+.code pre{margin:0;font:40px/1.42 var(--mono);color:#dfe5ee;white-space:pre}
+.code mark{background:#fff7d6;color:#172b4d;padding:2px 6px;border-radius:6px;font-weight:700}
+/* chat */
+.who{font-size:22px;font-weight:600;letter-spacing:2px;color:var(--mut)}
+.bub{font-size:42px;line-height:1.45;padding:22px 32px;border-radius:22px;white-space:nowrap}
+.bub.me{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bub mark{background:#fff7d6;color:inherit;padding:2px 8px;border-radius:6px;font-weight:700}
+/* end card: navy, the chain motif, brand blue */
+#end{background:radial-gradient(1200px 700px at 50% 40%,#0f2a5c 0%,#091e42 70%)}
+.glow{width:900px;height:900px;border-radius:50%;background:radial-gradient(circle,rgba(12,102,228,.42),rgba(12,102,228,0) 65%);animation:drift 12s ease-in-out infinite alternate}
+.node{width:104px;height:104px;border-radius:20px;border:4px solid #f87168;background:#3a1f22}
+.node i{position:absolute;left:18px;top:28px;width:60px;height:10px;border-radius:5px;background:rgba(255,255,255,.55)}
+.node i+i{top:54px;width:40px;background:rgba(255,255,255,.3)}
+.node.root{border-color:#f87168}
+.node b{position:absolute;right:-16px;top:-16px;width:40px;height:40px;border-radius:50%;background:#4bce97;color:#091e42;font-size:26px;line-height:40px;text-align:center}
+.halo{width:104px;height:104px;border-radius:20px;border:4px solid #4bce97;animation:halo 2.4s ease-out infinite;animation-delay:1.6s;opacity:0}
+.link{width:96px;height:6px;border-radius:3px;background:#44546f}
+.pill{display:inline-block;padding:16px 40px;border-radius:999px;border:2px solid #388bff;background:rgba(12,102,228,.16);font:600 46px/1.2 var(--mono);color:#fff;letter-spacing:-.5px}
+@keyframes ok{to{border-color:#4bce97;background:#163a2c}}
+@keyframes go{to{border-color:#579dff;background:#1c2f55}}
+@keyframes halo{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes drift{from{transform:translate(0,0)}to{transform:translate(-160px,90px)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+@keyframes shrink{from{width:100%}to{width:var(--w)}}
+@keyframes cam1{to{transform:translate(-16px,-720px) scale(1.25)}}
+@keyframes cam2{from{transform:translate(-16px,-720px) scale(1.25)}to{transform:translate(-16px,-877px) scale(1.25)}}
+@keyframes out{to{opacity:0}}
+@keyframes dim{to{opacity:.3}}
+@keyframes hot{to{border-color:var(--red)}}
+@keyframes blue{to{border-color:var(--acc)}}
+@keyframes ink{to{color:var(--acc)}}
+</style>
+<div id="stage">
+
+<section class="scene" id="chain">
+  <h1>Example: the <em>new release</em> is late</h1>
+  <div id="chainP" style="left:0;top:0"></div>
+  <div class="c mut" data-a="fade@2+1.2" style="left:1350px;width:460px;top:600px;font-size:32px">the real cause</div>
+</section>
+
+<section class="scene" id="health">
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#fff">
+    <div class="abs" style="left:0;top:0;transform-origin:0 0;transform:translate(-737px,-495px) scale(2.2)">
+      <img data-shot="01-health.png" style="display:block;width:1512px">
+      <div class="abs ring" data-a="fade@1+.2 out@2-.1" style="left:356px;top:312px;width:718px;height:178px"></div>
+      <div class="abs ring" data-a="fade@2+.2 out@3-.1" style="left:356px;top:534px;width:718px;height:88px"></div>
+      <div class="abs ring" data-a="fade@3+.3" style="left:355px;top:236px;width:114px;height:31px"></div>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="flow">
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#fff">
+    <div class="abs" style="left:0;top:0;transform-origin:0 0;transform:translate(-554px,-298px) scale(1.655)">
+      <img data-shot="02-flow.png" style="display:block;width:1512px">
+      <div class="abs ring" data-a="fade@2+.3" style="left:354px;top:350px;width:1124px;height:112px"></div>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="standup">
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#fff">
+    <div class="abs" style="left:0;top:0;transform-origin:0 0;transform:translate(-846px,-568px) scale(2.526)">
+      <img data-shot="03-standup.png" style="display:block;width:1512px">
+      <div class="abs ring" data-a="fade@1+.1 out@1+2.2" style="left:352px;top:342px;width:356px;height:26px"></div>
+      <div class="abs ring" data-a="fade@1+2.2" style="left:352px;top:382px;width:376px;height:66px"></div>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="map">
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#fff">
+    <div class="abs" style="left:0;top:0;transform-origin:0 0;transform:translate(-1024px,-427px) scale(2.133)">
+      <img data-shot="04-map.png" style="display:block;width:1512px">
+      <div class="abs ring" data-a="fade@1+.1" style="left:826px;top:458px;width:70px;height:66px"></div>
+      <div class="abs ring" data-a="fade@1+1.8" style="left:860px;top:519px;width:278px;height:78px"></div>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="built">
+  <h1>Built on <em>Atlassian Forge</em></h1>
+  <div data-a="fade@0+2.4" style="left:80px;top:190px;width:1330px;height:650px;border:4px dashed #85b8ff;border-radius:28px;background:#e9f2ff"></div>
+  <div class="acc" data-a="fade@0+2.4" style="left:124px;top:216px;font-size:26px;font-weight:700;letter-spacing:2px">ATLASSIAN'S OWN CLOUD</div>
+  <div style="left:124px;top:762px;font-size:36px;font-weight:700"><span data-a="fade@0+3.6">no servers of ours</span><span data-a="fade@1+3.0"> &nbsp;·&nbsp; stores nothing</span></div>
+  <div class="card box" data-a="rise@0+.3 blue@0+.3" style="left:610px;top:400px"><b>Flow Doctor</b><span>walks each chain<br>to its root blocker</span></div>
+  <div class="card box" data-a="rise@1+.2" style="left:130px;top:400px"><b>Jira</b><span>issues, and their<br>“is blocked by” links</span></div>
+  <div class="arrow" data-a="fade@1+.7" style="left:474px;top:505px;width:118px"><span style="top:-48px;font-weight:700;color:var(--fg)">reads</span></div>
+  <svg class="wire" viewBox="0 0 1920 1008">
+    <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8590a2"/></marker></defs>
+    <line data-a="fade@2+1.0" x1="954" y1="440" x2="1056" y2="366" marker-end="url(#tip)"/>
+    <line data-a="fade@2+2.4" x1="954" y1="570" x2="1484" y2="660" marker-end="url(#tip)"/>
+  </svg>
+  <div class="card box" data-a="rise@2+1.0" style="left:1060px;top:250px;width:310px;height:170px"><b>Jira page</b><span>Flow health</span></div>
+  <div class="card box" data-a="rise@2+2.4" style="left:1490px;top:580px;width:340px;height:170px"><b>AI assistants</b><span>through MCP</span></div>
+  <div class="mut" data-a="fade@2+4.2" style="left:1490px;top:776px;width:360px;font-size:28px;line-height:1.3"><b style="color:var(--fg)">MCP</b>: a standard way for AI assistants to use tools</div>
+</section>
+
+<section class="scene" id="assistant"></section>  <!-- a recorded clip (docs/video/assets/mcp-live.mp4): tools/make_video.py draws only its captions from this page -->
+
+<section class="scene" id="end">
+  <div class="glow" style="left:1080px;top:-420px"></div>
+  <div class="glow" style="left:-520px;top:420px;animation-delay:-6s;opacity:.55"></div>
+  <!-- the product in one picture: a chain whose root blocker clears, then the work behind it moves -->
+  <div class="link" data-a="fade@0+.3" style="left:740px;top:177px"></div>
+  <div class="link" data-a="fade@0+.5" style="left:960px;top:177px"></div>
+  <div class="node" data-a="rise@0+0 go@0+2.4" style="left:624px;top:128px"><i></i><i></i></div>
+  <div class="node" data-a="rise@0+.2 go@0+1.9" style="left:844px;top:128px"><i></i><i></i></div>
+  <div class="halo" style="left:1064px;top:128px"></div>
+  <div class="node root" data-a="rise@0+.4 ok@0+1.4" style="left:1064px;top:128px"><i></i><i></i><b data-a="pop@0+1.5">✓</b></div>
+  <div class="c" data-a="rise@0+.2" style="top:290px;font-size:156px;font-weight:800;letter-spacing:-5px;color:#fff">Flow Doctor</div>
+  <div class="c" data-a="rise@0+.7" style="top:488px;font-size:60px;font-weight:700;color:#85b8ff">What to clear first, and who to ask</div>
+  <div class="c" data-a="fade@0+2.6" style="top:582px;font-size:38px;color:#b6c2cf">in Jira, or through your AI assistant</div>
+  <div class="c" data-a="rise@0+3.4" style="top:696px"><span class="pill">github.com/jaimejarauta/flow-doctor</span></div>
+  <div class="c" data-a="fade@0+3.8" style="top:828px;font-size:28px;letter-spacing:.5px;color:#8c9bab">Built on Atlassian Forge &nbsp;·&nbsp; read-only &nbsp;·&nbsp; open source</div>
+</section>
+
+<div id="cap"></div>
+<div id="note"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const add = (p, cls, html, x, y, a) => { const e = document.createElement('div'); e.className = cls + ' abs'; e.innerHTML = html; e.style.left = x + 'px'; e.style.top = y + 'px'; if (a) e.dataset.a = a; p.appendChild(e); return e; };
+const X = [110, 730, 1350], Y = 380;  // the three issues of the chain: late task, what it waits for, the root blocker
+
+function chain(root, cue) {  // cue(i) -> {card, arrow, loz: [[class, text, cues]...]}
+  D.chain.forEach((n, i) => {
+    const c = cue(i), card = add(root, 'card tk', `<small>ISSUE</small><b>${n.label}</b>`, X[i], Y, c.card);
+    c.loz.forEach(([cls, text, a]) => { const l = document.createElement('span'); l.className = 'loz ' + cls; l.textContent = text; if (a) l.dataset.a = a; card.appendChild(l); });
+    if (i) add(root, 'arrow', '<span>waits for</span>', X[i] - 142, Y + 92, c.arrow);
+  });
+}
+
+function build() {
+  // chain: the late issue, what it waits for, then the root blocker; finishing it lets the servers move
+  chain($('#chainP'), i => [
+    {card: 'rise@0+.2 dim@2+.2', loz: [['r', 'BLOCKED', 'pop@0+1.4']]},
+    {card: 'rise@1+.1', arrow: 'fade@1+.1', loz: [['r', 'BLOCKED', 'pop@1+.6 out@2+2.6'], ['g', 'CAN MOVE', 'pop@2+2.7']]},
+    {card: 'rise@1+2.4 hot@2+.1', arrow: 'fade@1+2.2', loz: [['', 'TO DO', 'out@2+.1'], ['root', 'ROOT BLOCKER', 'pop@2+.15']]},
+  ][i]);
+}
+
+const SPEC = {fade: '.45s ease', rise: '.55s cubic-bezier(.2,.8,.2,1)', pop: '.45s cubic-bezier(.2,1.3,.4,1)', shrink: '1.4s cubic-bezier(.4,0,.2,1)'};  // entrances fill both
+const MOVE = {cam1: '1.1s', cam2: '1.1s'};  // camera moves on the screenshot; like the state changes (dim, out, hot...) they fill forwards
+function init(d, tl) {
+  window.D = d; window.TL = tl; build();
+  document.querySelectorAll('img[data-shot]').forEach(i => { i.src = D.assets.shots + i.dataset.shot; });
+  const get = k => k.split('.').reduce((o, p) => o[p], D);
+  document.querySelectorAll('[data-v]').forEach(e => { e.textContent = get(e.dataset.v); });
+  document.querySelectorAll('.scene').forEach(sc => sc.querySelectorAll('[data-a]').forEach(e => {
+    e.style.animation = e.dataset.a.trim().split(/\s+/).filter(Boolean).map(s => {
+      const [, name, b, off] = s.match(/^(\w+)@(\d+)([+-][\d.]+)$/), t = TL[sc.id].beats[+b].t0 + parseFloat(off);
+      return `${name} ${SPEC[name] ? SPEC[name] + ' ' + t.toFixed(3) + 's both' : (MOVE[name] || '.4s') + ' cubic-bezier(.4,0,.2,1) ' + t.toFixed(3) + 's forwards'}`;
+    }).join(',');
+  }));
+  return document.fonts.ready.then(() => Promise.all([...document.images].map(i => i.decode())));
+}
+function render(scene, t) {
+  document.querySelectorAll('.scene').forEach(s => s.classList.toggle('on', s.id === scene));
+  const b = TL[scene].beats.find(b => t >= b.t0 - .15 && t < b.t1 + .25); $('#cap').textContent = b ? b.cap : ''; $('#note').textContent = b?.note ?? '';
+  document.getAnimations().forEach(a => { a.pause(); a.currentTime = t * 1000; });
+}
+</script>

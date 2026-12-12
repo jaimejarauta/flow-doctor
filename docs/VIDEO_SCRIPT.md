@@ -1,6 +1,17 @@
 # Video script
 
-## Current cut: docs/video/flow-doctor-demo-v5.mp4 (2:11)
+## Current cut: docs/video/flow-doctor-demo-v6.mp4 (2:00)
+
+v6 is v5 with three fixes. Not uploaded yet: Devpost and the README still link v4 (https://youtu.be/Wq0OInj7PcE). v4 and v5 stay in `docs/video/`.
+
+- **Plainer example.** The chain is now "the new release is late" (it waits on new servers, which wait on a security review), on screen and in the voice. The seed issue D-4 in `flow-doctor/fixtures/demo-issues.json` is now "Ship the new app release"; the app's tests still pass.
+- **No dead air.** v5 sat still and silent for 8 s after the MCP clip (1:53 to 2:01): the clip's last 10 s are a held frame, and the scene added 7.5 s on top. v6 cuts the clip at its final answer (`CLIP_END` in `tools/narration_v6.py`) and drops the extra hold.
+- **Designed end card.** Navy background with a slow blue glow, a three-issue chain whose root blocker turns green and frees the rest, the name, "What to clear first, and who to ask", the repository address in a pill, and "Built on Atlassian Forge · read-only · open source".
+- **Screenshots.** The build uses the Retina retakes in `docs/video/assets/hires/` when all four are there at twice the size of `docs/shots/`, else `docs/shots/` (`SHOTS` in `tools/make_video.py`; it prints which).
+
+Scenes, voice and on-screen notes are otherwise as in v5 below (with "new release" in place of "billing migration"). Rebuild with `v6` in place of `v5` in the commands at the end.
+
+## Previous cut: docs/video/flow-doctor-demo-v5.mp4 (2:11)
 
 v5 is the plain-language cut. It tells one story: a team has a blocked issue, Flow Doctor finds the one issue to clear, and then each part of the app answers one question. Voice only, no music. It is not uploaded yet: the Devpost entry and the README still link the v4 cut (https://youtu.be/Wq0OInj7PcE, 1:29), which stays in `docs/video/flow-doctor-demo-v4.mp4`.
 
