@@ -14,7 +14,8 @@ The callouts in tools/video_v4.html are placed by hand on that picture. v1 inste
 tools/record_jira.py, or a frame marked PLACEHOLDER when that file is missing.
 
 v5 (the plain-language cut) shows the four Devpost screenshots in docs/shots instead of that picture, and adds one note per step
-of the MCP scene (NOTES in tools/narration_v5.py).
+of the MCP scene (NOTES in tools/narration_v5.py). v6 picks its screenshots (<img data-shot>) from SHOTS below: the Retina
+retakes in docs/video/assets/hires when all four are there at twice the size of docs/shots, else docs/shots.
 
 What is on screen and where it comes from:
  - the chain and "unblock today" card: the seed project (flow-doctor/fixtures/demo-issues.json) run through the app's own
@@ -42,8 +43,9 @@ LEAD, GAP, TAIL = N.PAUSES
 MAX_SECONDS = 180  # our own cap (docs/VIDEO_SCRIPT.md); the rules allow just under 5:00
 ASSETS = ROOT / "docs" / "video" / "assets"
 MCP = ASSETS / "mcp-live.mp4"  # the live MCP scene; the build checks its captions against the two raw answers beside it
-LABELS = {"D-4": ("Billing migration", "billing"), "D-5": ("New servers", "cluster"), "D-6": ("Security review", "security review")}  # short card title, word its real summary must contain
+LABELS = {"D-4": ("New release", "release"), "D-5": ("New servers", "cluster"), "D-6": ("Security review", "security review")}  # short card title, word its real summary must contain
 OWNER = "Ana"
+SHOTS = [ROOT / "docs" / "video" / "assets" / "hires", ROOT / "docs" / "shots"]  # first folder holding all four at 2x wins; reorder to force one
 NODE = r'''
 import { readFileSync } from 'node:fs';
 import { healthReport, traceBlockers } from './flow-doctor/src/core.js';
@@ -92,6 +94,13 @@ def collect():
     assert not re.search(r"\b(external|remotes?|storage|sql|kvs)\b", manifest), "the app is no longer read-only, storage-free and egress-free"
     assets = {a: hashlib.sha1((PAGE.parent / a).read_bytes()).hexdigest() for a in re.findall(r'<img src="([^"]+)"', page)}
     shot = None
+    names = re.findall(r'data-shot="([^"]+)"', page)
+    if names:
+        size = lambda f: struct.unpack(">II", f.read_bytes()[16:24])
+        lo = [size(SHOTS[-1] / n) for n in names]
+        src = next(d for d in SHOTS if all((d / n).exists() and all(abs(a - k * b) <= 4 for a, b in zip(size(d / n), s0)) for n, s0 in zip(names, lo) for k in [2 if d != SHOTS[-1] else 1]))
+        print("screenshots:", src.relative_to(ROOT), flush=True)
+        assets.update({n: hashlib.sha1((src / n).read_bytes()).hexdigest() for n in names}); assets["shots"] = src.as_uri() + "/"
     if SHOT.exists():
         w, h = struct.unpack(">II", SHOT.read_bytes()[16:24]); shot = {"src": SHOT.as_uri(), "w": w, "h": h, "sha": hashlib.sha1(SHOT.read_bytes()).hexdigest()}
     return {"chain": [{"key": k, "label": LABELS[k][0]} for k in walk], "top": {"owner": top["assignee"], "frees": len(top["frees"])},
@@ -168,8 +177,8 @@ def render_video(name, sc, out, pg):
     """Caption and note images from the page (transparent), laid over the clip by ffmpeg. The clip is sped up to fit the scene, or its last frame is held."""
     pg.evaluate("() => { document.getElementById('stage').style.background = 'none'; document.body.style.background = 'none'; document.documentElement.style.background = 'none' }")
     imgs, cmd, fx, last = [], [FFMPEG, "-y", "-loglevel", "error", "-i", str(VIDEO[name])], [], "v"
-    clipd = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(VIDEO[name])]))
-    speed = max(1.0, (clipd + HOLD_FOR) / sc["dur"]); fx.append(f"[0:v]split[p][q];[p]trim=end={HOLD_AT},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={HOLD_FOR}[p1];[q]trim=start={HOLD_AT},setpts=PTS-STARTPTS[q1];"
+    clipd = getattr(N, "CLIP_END", None) or float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(VIDEO[name])]))
+    speed = max(1.0, (clipd + HOLD_FOR) / sc["dur"]); fx.append(f"[0:v]trim=end={clipd},setpts=PTS-STARTPTS,split[p][q];[p]trim=end={HOLD_AT},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={HOLD_FOR}[p1];[q]trim=start={HOLD_AT},setpts=PTS-STARTPTS[q1];"
               f"[p1][q1]concat=n=2:v=1:a=0,setpts=PTS/{speed:.5f},{ZOOM},tpad=stop_mode=clone:stop_duration=30,format=yuv420p[v0]"); last = "v0"
     for i, b in enumerate(sc["beats"]):
         pg.evaluate("([s, t]) => render(s, t)", [name, (b["t0"] + b["t1"]) / 2])

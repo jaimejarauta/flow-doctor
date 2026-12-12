@@ -31,7 +31,7 @@
   },
   {
    "id": 4,
-   "summary": "Migrate billing service to new queue",
+   "summary": "Ship the new app release",
    "type": "Task",
    "status": 1,
    "assigned": true
