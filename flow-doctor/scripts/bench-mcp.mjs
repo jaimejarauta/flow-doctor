@@ -50,5 +50,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`  Raw JSON read:            ${kb(r.rawBytes)}  (about ${Math.round(r.rawBytes / 4000)}k tokens)`);
   console.log(`  Answer the assistant gets: ${kb(r.answerBytes)}  (about ${Math.round(r.answerBytes / 4000)}k tokens)`);
   console.log(`  Ratio: ${Math.round(r.rawBytes / r.answerBytes)} to 1`);
-  console.log('Raw size counts only the fields Flow Doctor asks Jira for, so a plain Jira client would read more. Tokens are bytes / 4.');
+  console.log('Synthetic payloads: the mock returns every field it holds, so this is not a live Jira measurement. Tokens are bytes / 4.');
 }
