@@ -93,3 +93,26 @@ test('project-health: a cut finished-issue search is partial, with doneTruncated
   const { readFileSync } = await import('node:fs');
   assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /h\.doneTruncated/); // the panel shows it
 });
+
+test('the Flow tab and forecast-delivery read the same completion dates: reopened work and CSV imports alike', async () => {
+  const { default: api } = await import('@forge/api');
+  const svc = await import('../src/service.js');
+  const now = Date.now(), d = (x) => new Date(now - x * 86400000).toISOString();
+  const st = (name, key) => ({ id: name, name, statusCategory: { key } });
+  // Reopened and finished again: the category stamp is real (a status change backs it), the Resolution date is old.
+  const reopened = Array.from({ length: 10 }, (_, i) => ({ key: `AB-${i + 1}`, fields: { summary: 'r', created: d(200), status: st('Done', 'done'), resolutiondate: d(150), statuscategorychangedate: d(3 + i * 7) }, changelog: { histories: [{ created: d(3 + i * 7), items: [{ field: 'status', fromString: 'In Progress', toString: 'Done' }] }] } }));
+  // CSV import: every stamp is import day, the real finish is in Resolution.
+  const imported = Array.from({ length: 10 }, (_, i) => ({ key: `AB-${i + 11}`, fields: { summary: 'c', created: d(200), status: st('Done', 'done'), resolutiondate: d(5 + i * 7), statuscategorychangedate: d(1) }, changelog: { histories: [] } }));
+  const open = Array.from({ length: 15 }, (_, i) => ({ key: `AB-${i + 21}`, fields: { summary: 'o', created: d(100), status: st('To Do', 'new'), statuscategorychangedate: d(100) }, changelog: { histories: [] } }));
+  const strip = (i) => ({ key: i.key, fields: i.fields }); // Jira only sends history when asked
+  const site = (u) => {
+    if (!u.includes('/search/jql')) return u.includes('/rest/api/3/status') ? [st('To Do', 'new'), st('Done', 'done')] : { status: 404 };
+    const withLog = new URL(u, 'https://x').searchParams.get('expand') === 'changelog';
+    const issues = /statusCategory(%20|\+)%3D(%20|\+)Done/.test(u) ? [...reopened, ...imported] : open;
+    return { issues: withLog ? issues : issues.map(strip) };
+  };
+  const tab = (await mockJira(api, site, () => svc.flow({ projectKey: 'AB' }))).forecast;
+  const mcp = await mockJira(api, site, () => svc.forecastDelivery({ projectKey: 'AB' }));
+  assert.ok(tab.weeks?.p85 > 0, JSON.stringify(tab));
+  assert.deepEqual([mcp.weeks, mcp.confidence, mcp.sample], [tab.weeks, tab.confidence, tab.sample]);
+});

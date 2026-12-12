@@ -106,7 +106,7 @@ async function healthData(p, days, standup = false) {
   const now = Date.now();
   const site = (path) => raceDeadline(() => jira(path), deadline).then((r) => (Array.isArray(r) ? r : r?.issueLinkTypes ?? null)).catch((e) => { if (e?.status === 401) throw e; return null; });
   // description is read only here, to find missing links
-  const [o, d, statuses, linkTypes] = await Promise.all([search(`${openJql(p)} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, standup ? 'changelog' : undefined, deadline), standup ? site(route`/rest/api/3/status`) : null, standup ? site(route`/rest/api/3/issueLinkType`) : null]);
+  const [o, d, statuses, linkTypes] = await Promise.all([search(`${openJql(p)} ORDER BY updated ASC`, `${FIELDS},description`, 'changelog', deadline), searchDone(p, deadline), standup ? site(route`/rest/api/3/status`) : null, standup ? site(route`/rest/api/3/issueLinkType`) : null]);
   if (o.unavailable) return { failed: o.error };
   const { impact, impactWhy, impactSmall } = impactSetup(o, d, now);
   const h = await healthReport(o.issues, getIssue, { minDays: nDays(days), deadline, impact, impactWhy, impactSmall, now });
@@ -141,13 +141,14 @@ export async function standup({ projectKey: p }) {
 const F = 'summary,status,created,resolutiondate,statuscategorychangedate';
 // "Done" = status category (works without a Resolution); completion date = category-change date, else Resolution date.
 const DONE_JQL = (p) => `project = "${p}" AND statusCategory = Done AND statusCategoryChangedDate >= -84d ORDER BY statusCategoryChangedDate DESC`;
-const searchDone = (p, expand, deadline) => search(DONE_JQL(p), F, expand, deadline);
+// Always with changelog: completedAt needs it to tell a real re-completion from a CSV import stamp, so every forecast reads the same dates.
+const searchDone = (p, deadline) => search(DONE_JQL(p), F, 'changelog', deadline);
 const searchOpen = (p, expand, deadline) => search(`${openJql(p)} ORDER BY created ASC`, F, expand, deadline);
 
 export async function flow({ projectKey: p }) {
   p = projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
-  const [d, o] = await Promise.all([searchDone(p, 'changelog', deadline), searchOpen(p, 'changelog', deadline)]);
+  const [d, o] = await Promise.all([searchDone(p, deadline), searchOpen(p, 'changelog', deadline)]);
   if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p }, d.error ?? o.error);
   const statuses = await raceDeadline(() => jira(route`/rest/api/3/status`), deadline).catch((e) => { if (e?.status === 401) throw e; return null; }); // the site's status list; without it the names are guessed
   return { project: p, ...flowReport(d.issues, o.issues, { doneTruncated: d.truncated, openTruncated: o.truncated, statuses: Array.isArray(statuses) ? statuses : [], statusesUnread: !Array.isArray(statuses) }) };
@@ -157,7 +158,7 @@ export async function forecastDelivery({ projectKey: p, remaining }) {
   p = projectKey(p);
   const deadline = Date.now() + BUDGET_MS;
   if (remaining != null && !(Number.isInteger(Number(remaining)) && Number(remaining) >= 0)) throw new Error('remaining must be a non-negative integer');
-  const [d, o] = await Promise.all([searchDone(p, undefined, deadline), searchOpen(p, undefined, deadline)]); // the open search also runs with `remaining`: its oldest created date sets the history window
+  const [d, o] = await Promise.all([searchDone(p, deadline), searchOpen(p, undefined, deadline)]); // the open search also runs with `remaining`: its oldest created date sets the history window
   if (d.unavailable || o.unavailable) return UNAVAILABLE({ project: p }, d.error ?? o.error);
   const fc = forecastFor(d.issues, o.issues, { remaining: remaining == null ? undefined : Number(remaining), doneTruncated: d.truncated, openTruncated: o.truncated });
   return { project: p, partial: { done: d.truncated, open: o.truncated }, ...fc };

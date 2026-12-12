@@ -10,7 +10,7 @@
 
 **Video (public YouTube, under 5 min):** https://youtu.be/Wq0OInj7PcE (1:29). It shows the Flow health page on a test project, an example blocker chain, and real calls from an MCP client to the deployed app, replayed as a terminal.
 
-**Install link (Forge "start sharing your app"):** [INSTALL_LINK]
+**Install link (Forge "start sharing your app"):** https://developer.atlassian.com/console/install/960de0e0-becc-43c4-801a-72033cda534f?signature=AYABeDXttj%2B%2FgUABrhscUuO9MJAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYNjxjz%2BekxnkpX3xf2FmsQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDNOPHyj4Ve6KCEKRAIBEIA7lFWUIcRl3KskQuA0E0LhO0zDTmyOIWFrfqkNBpSOrobNtEy0ClQdVdtWP4C5mk%2FoJ3BNyORHperRaeMAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgGL5zfBJEasHA8ZDT4dMHfbAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMjTRINQzdNGEmXg0vAgEQgDv0sGsu1oTQN2cUCxKlqu7%2FZ7Ia%2FfyapMFNYyxfK8Pe1NCeZaacOK%2BlHoxXDHuKRz%2FDcDIZB%2BkkCWPmmgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAaKHqTerC1qBxH6Q2MnAmsUAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxbQ%2FD6bfbzUXfMU3gCARCAO4BJP29Z9TLeKVL3Luza0CWeYHN58%2FTe5dEGToSwFMuYVRJ%2FLBsNkwjGDFwC8wBTw1%2FnOzDhJR51%2FAa%2BAgAAAAAMAAAQAAAAAAAAAAAAAAAAAEeXKGzgph%2BJ0pcdhJz6Mrz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADL9afck4%2Fw2w5trFaA289H1BHzvWFcvEnUeJqNJnlawgr1px0Nu5NSOzMaHk%2BAD5LybwKJE82deTy5Heq%2FKdkjutQg%3D&product=jira
 
 **Code repository:** https://github.com/jaimejarauta/flow-doctor (public, MIT)
 
@@ -59,7 +59,7 @@ When a number is an estimate, or a search was cut short, the answer says so.
 ### Bonus: Best app with Atlassian MCP
 - The seven tools are exposed through the Atlassian MCP server with `rovo:mcp`.
 - The Jira page and the tools share the same read-only code, so an assistant and a person see the same answer.
-- The tools do the work inside Atlassian's cloud and return a short answer. On our 74-issue test project, the main answer is about 8 KB, while the issue data behind it is about 53 KB. `npm run bench` checks this offline on generated data.
+- The tools do the work inside Atlassian's cloud and return a short answer. In an offline comparison on generated data shaped like our 74-issue test project, the answer is about 8 KB, while the raw issue data behind it is about 53 KB (`npm run bench`). It is a synthetic payload comparison, not a live Jira measurement.
 - `skill.md` is an open-source skill for other agents. It maps questions to tools, and says what to tell the user when data is missing or partial.
 
 ### How it differs
@@ -80,7 +80,7 @@ Many tools draw blocker chains, and many forecast delivery. Flow Doctor joins th
 - **Duplicates are found by shared words,** not meaning. A new project has no history, so stuck lists and forecasts stay empty until issues age and get done.
 
 ## Testing instructions for judges
-1. Install with [INSTALL_LINK] on a Jira Cloud site where you can install apps. Nothing needs building.
+1. Install with https://developer.atlassian.com/console/install/960de0e0-becc-43c4-801a-72033cda534f?signature=AYABeDXttj%2B%2FgUABrhscUuO9MJAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYNjxjz%2BekxnkpX3xf2FmsQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDNOPHyj4Ve6KCEKRAIBEIA7lFWUIcRl3KskQuA0E0LhO0zDTmyOIWFrfqkNBpSOrobNtEy0ClQdVdtWP4C5mk%2FoJ3BNyORHperRaeMAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgGL5zfBJEasHA8ZDT4dMHfbAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMjTRINQzdNGEmXg0vAgEQgDv0sGsu1oTQN2cUCxKlqu7%2FZ7Ia%2FfyapMFNYyxfK8Pe1NCeZaacOK%2BlHoxXDHuKRz%2FDcDIZB%2BkkCWPmmgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAaKHqTerC1qBxH6Q2MnAmsUAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxbQ%2FD6bfbzUXfMU3gCARCAO4BJP29Z9TLeKVL3Luza0CWeYHN58%2FTe5dEGToSwFMuYVRJ%2FLBsNkwjGDFwC8wBTw1%2FnOzDhJR51%2FAa%2BAgAAAAAMAAAQAAAAAAAAAAAAAAAAAEeXKGzgph%2BJ0pcdhJz6Mrz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADL9afck4%2Fw2w5trFaA289H1BHzvWFcvEnUeJqNJnlawgr1px0Nu5NSOzMaHk%2BAD5LybwKJE82deTy5Heq%2FKdkjutQg%3D&product=jira on a Jira Cloud site where you can install apps. Nothing needs building.
 2. Create a project (we write KEY) with three issues. Link them on the issue that waits (Link issue, then "is blocked by"):
    - KEY-1 "Ship the checkout redesign" is blocked by KEY-2.
    - KEY-2 "Approve the security review" has no link.
@@ -109,8 +109,8 @@ Many tools draw blocker chains, and many forecast delivery. Flow Doctor joins th
      - about 12 open issues, created 3 to 6 weeks ago;
      - one open, unassigned issue "Approve the security review" that 3 other open issues are "blocked by" (add the links in Jira).
    - Open **Flow health**. The Flow and forecast tab shows delivery dates for 50%, 85% and 95%.
-   - The Health tab names the security review. Its first action adds "Clearing it brings the delivery date about N weeks closer in this scenario.", or says the date does not move by a whole week, or why there is no estimate.
-   - If Jira sets the Resolved date to the import day, the history is missing and no forecast appears. That comes from the import, not from Flow Doctor.
+   - The Health tab names the security review. Its first action card adds "Clearing it brings the delivery date about N weeks closer in this scenario.", or says the date does not move by a whole week. When there is no estimate, **How we count** says why (for example, the blocker has not been stuck for a week yet).
+   - Before trusting the dates, check that the finished issues spread over several weeks (**How we count** on the Flow and forecast tab says in how many of the last weeks issues were finished). If Jira set the Resolved date to the import day, the history is missing: there is no forecast, or only a rough one marked as such. That comes from the import, not from Flow Doctor.
 
 ## Third party / AI tools statement
 - **Third-party code:** four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit (`@forge/react`) and is not a direct dependency. The Blocker map page is bundled from source and includes parts of lodash, tslib and iframe-resizer (MIT; licence texts in `flow-doctor/static/map/dist/THIRD_PARTY_NOTICES.txt`). No other runtime dependencies. No external services or language-model calls at runtime.

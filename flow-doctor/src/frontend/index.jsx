@@ -110,6 +110,8 @@ const UnblockToday = ({ h }) => {
           <Text><Strong>{first.ownerLine ?? owns(first)}</Strong></Text>
           {first.needsLine && <Text>{first.needsLine}.</Text>}
           <Text>{first.freesLine ?? first.why}</Text>
+          {first.deliveryImpactDays > 0 && <Text>Clearing it brings the delivery date about {plural(Math.round(first.deliveryImpactDays / 7), 'week')} closer in this scenario.</Text>}
+          {first.deliveryImpactDays === 0 && <Text>{first.deliveryImpactCaveat}</Text>}
         </Stack>
       </Box>
       {rest.length > 0 && (
@@ -330,7 +332,7 @@ const App = () => {
               <ScoreBreakdown score={h.score} parts={h.scoreBreakdown} />
               <HowWeCount>
                 {h.today[0]?.freesLine && <Text>{h.today[0].why}</Text>}
-                {h.today[0]?.deliveryImpactDays > 0 && <Text>The delivery date could come about {plural(h.today[0].deliveryImpactDays, 'day')} sooner if {h.today[0].issue} is cleared. This is a scenario, not a forecast. {h.today[0].deliveryImpactCaveat}</Text>}
+                {h.today[0]?.deliveryImpactDays !== 0 && h.today[0]?.deliveryImpactCaveat && <Text>Delivery estimate for {h.today[0].issue}: {h.today[0].deliveryImpactCaveat}</Text>}
                 {h.doneTruncated && <Text>The search for finished issues hit its limit, so the delivery estimate is withheld and finished-work counts may be low.</Text>}
                 {partialDetails({ search: h.partial && !h.doneTruncated && `We stopped reading after ${h.fetched} open issues, because a search limit was reached or a lookup failed. Counts may be low.`, trace: h.traceTruncated, subset: h.rankingSubset && { traced: h.blockedTraced, total: h.blockedCount } })}
                 <Text>The score starts at 100 and loses points for the share of open issues that are stuck, blocked or possible duplicates. An issue whose age we cannot tell is never counted as stuck.</Text>
