@@ -9,8 +9,8 @@ Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). P
 
 ## Setup
 1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client.
-2. `claude mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. Other MCP clients with HTTP transport should work with their own add command.
-3. Run `/mcp`, authorize once in the browser and select the same site you enabled the tools on, then ask "What should we unblock in PAY?".
+2. Add the server URL `https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f` to your MCP client's server settings (HTTP transport). In a JSON config this is usually `{"mcpServers": {"flow-doctor": {"type": "http", "url": "<that URL>"}}}`; the exact keys vary by client.
+3. Connect, authorize once in the browser and select the same site you enabled the tools on, then ask "What should we unblock in PAY?".
 
 ## Which tool
 | Question | Tool |

@@ -87,11 +87,12 @@ test('project-health: a cut finished-issue search is partial, with doneTruncated
   const mk = (n) => ({ key: `AB-${n}`, fields: { summary: 's', created: new Date().toISOString(), status: { name: 'Done', statusCategory: { key: 'done' } }, issuelinks: [] } });
   const site = (u) => (u.includes('/search/jql') ? (/statusCategory(%20|\+)%3D(%20|\+)Done/.test(u) ? { issues: [mk(1)], nextPageToken: 'more' } : { issues: [] }) : { status: 404 });
   const r = await mockJira(api, site, () => svc.health({ projectKey: 'AB' }));
-  assert.deepEqual([r.partial, r.doneTruncated], [true, true]);
+  assert.deepEqual([r.partial, r.doneTruncated, r.openCut], [true, true, undefined]);
   const ok = await mockJira(api, (u) => (u.includes('/search/jql') ? { issues: [] } : { status: 404 }), () => svc.health({ projectKey: 'AB' }));
   assert.equal(ok.partial, false);
   const { readFileSync } = await import('node:fs');
   assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /h\.doneTruncated/); // the panel shows it
+  assert.match(readFileSync(new URL('../src/frontend/index.jsx', import.meta.url), 'utf8'), /search: h\.openCut/); // open-issue warning is independent of doneTruncated
 });
 
 test('the Flow tab and forecast-delivery read the same completion dates: reopened work and CSV imports alike', async () => {

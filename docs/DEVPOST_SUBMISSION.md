@@ -8,7 +8,7 @@
 
 **Bonus category:** Best app with Atlassian MCP (`rovo:mcp`, with the open-source `skill.md`)
 
-**Video (public YouTube, under 5 min):** https://youtu.be/Ya2BEOb3xPs (2:00). It shows the Flow health page, the blocker map and the forecast on a test project, and real calls from an MCP client to the deployed app, replayed as a terminal.
+**Video (public YouTube, under 5 min):** https://youtu.be/Ya2BEOb3xPs (2:00). It shows the Flow health page, the Stand-up tab, the blocker map and the Flow tab's empty state on a test project (no finished work yet, so no forecast is shown), then real calls from an MCP client to the deployed app, replayed as a terminal.
 
 **Install link (Forge "start sharing your app"):** https://developer.atlassian.com/console/install/960de0e0-becc-43c4-801a-72033cda534f?signature=AYABeDXttj%2B%2FgUABrhscUuO9MJAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYNjxjz%2BekxnkpX3xf2FmsQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDNOPHyj4Ve6KCEKRAIBEIA7lFWUIcRl3KskQuA0E0LhO0zDTmyOIWFrfqkNBpSOrobNtEy0ClQdVdtWP4C5mk%2FoJ3BNyORHperRaeMAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgGL5zfBJEasHA8ZDT4dMHfbAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMjTRINQzdNGEmXg0vAgEQgDv0sGsu1oTQN2cUCxKlqu7%2FZ7Ia%2FfyapMFNYyxfK8Pe1NCeZaacOK%2BlHoxXDHuKRz%2FDcDIZB%2BkkCWPmmgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAaKHqTerC1qBxH6Q2MnAmsUAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxbQ%2FD6bfbzUXfMU3gCARCAO4BJP29Z9TLeKVL3Luza0CWeYHN58%2FTe5dEGToSwFMuYVRJ%2FLBsNkwjGDFwC8wBTw1%2FnOzDhJR51%2FAa%2BAgAAAAAMAAAQAAAAAAAAAAAAAAAAAEeXKGzgph%2BJ0pcdhJz6Mrz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADL9afck4%2Fw2w5trFaA289H1BHzvWFcvEnUeJqNJnlawgr1px0Nu5NSOzMaHk%2BAD5LybwKJE82deTy5Heq%2FKdkjutQg%3D&product=jira
 
@@ -35,12 +35,12 @@ A few words first:
 On our test project, two of three issues wait on a security review, and nobody owns it. Flow Doctor says: "Fix CHK-2 today. It frees 2 issues. Nobody owns it."
 
 It gives the answer in four places:
-- **Health tab** (on the Flow health page in each Jira project). It answers "what do we unblock today?". You see the action, a table of root blockers with owners, stuck issues, possible duplicates and a health score from 0 to 100. With this, you can start the day knowing which issue to clear and who to ask.
-- **Flow and forecast tab.** It answers "when will the open work be done?". You see how long work usually takes, where it waits, and likely delivery dates from the team's past weeks. With this, you can give a delivery date based on how the team has actually worked.
-- **Stand-up tab.** It answers "what do I say at stand-up?". You see a few short sentences: the actions, then what became blocked or unblocked in the last 24 hours, then the issues stuck longest. With this, you can run the daily meeting from one short list.
-- **Blocker map** (Jira's Apps menu). It answers "how does everything connect?". You see up to 150 linked issues, with the root blocker to clear first drawn as a ringed square. With this, you can show the team why one issue holds up the others.
+- **Health tab** (on the Flow health page in each Jira project). It answers "what do we unblock today?". You see the action, a table of root blockers with owners, stuck issues, possible duplicates and a health score from 0 to 100. Use it to start the day knowing which issue to clear and who to ask.
+- **Flow and forecast tab.** It answers "when will the open work be done?". You see how long work usually takes, where it waits, and likely delivery dates from the team's past weeks. It lets you give a delivery date based on how the team has actually worked.
+- **Stand-up tab.** It answers "what do I say at stand-up?". You see a few short sentences: the actions, then what became blocked or unblocked in the last 24 hours, then the issues stuck longest. The daily meeting can run from that one short list.
+- **Blocker map** (Jira's Apps menu). It answers "how does everything connect?". You see up to 150 linked issues, with the root blocker to clear first drawn as a ringed square. It shows the team why one issue holds up the others.
 
-AI assistants get the same answers. Seven read-only tools run on the Atlassian MCP server, for Rovo and other MCP clients. With this, you can ask your assistant what to unblock without opening Jira.
+AI assistants get the same answers. Seven read-only tools run on the Atlassian MCP server, for Rovo and other MCP clients. You can ask your assistant what to unblock without opening Jira.
 
 When a number is an estimate, or a search was cut short, the answer says so.
 
@@ -119,4 +119,4 @@ Many tools draw blocker chains, and many forecast delivery. Flow Doctor joins th
 - **Data:** Flow Doctor stores no Jira data and sends nothing outside Atlassian. An MCP client you connect receives the tool results you ask for and applies its own policy (PRIVACY.md).
 
 ## Screenshots to upload
-`docs/shots/01-health.png` (Health tab), `02-flow.png` (Flow and forecast), `03-standup.png` (Stand-up), `04-map.png` (Blocker map). All from the deployed app on the CHK test project. Recapture `02-flow.png` after the redeploy: its empty-state wording changed.
+`docs/shots/01-health.png` (Health tab), `02-flow.png` (Flow and forecast), `03-standup.png` (Stand-up), `04-map.png` (Blocker map). All from the deployed app on the CHK test project.
