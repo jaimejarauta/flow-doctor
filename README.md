@@ -3,7 +3,7 @@
 Flow Doctor tells a Jira team which blocked issue to clear first, and who should clear it.
 It is built for team leads, scrum masters and developers who run a daily stand-up, and for the AI assistants that help them.
 
-- Demo video (2:08, current cut v9, `docs/video/flow-doctor-demo-v9.mp4`; YouTube link to follow after upload; the older v8 link is https://youtu.be/Ya2BEOb3xPs)
+- Demo video (2:08, current cut v9, `docs/video/flow-doctor-demo-v9.mp4`; YouTube link to follow after upload; the older v8 link is https://youtu.be/7uo13q-JTnk)
 - Install: use the install link in the Devpost entry. You build nothing.
 - Repository: https://github.com/jaimejarauta/flow-doctor
 
