@@ -11,7 +11,7 @@ The capture is cropped to the app's own content (score row, tabs, tab panel), so
 avatar is never in the picture. Owner names inside the app's tables are: look at the PNG before building the video.
 If a step fails, build/jira/debug.png shows what the browser saw; build/ is gitignored, do not share that file.
 """
-import sys
+import re, sys
 from pathlib import Path
 from urllib.parse import urljoin
 from playwright.sync_api import TimeoutError, sync_playwright
@@ -37,6 +37,10 @@ def app_frame(page):
     fail(page, "The Flow health page did not load its tabs within 60 s")
 
 
+def crop(page, name, x, y, w, h):
+    page.screenshot(path=OUT / name, clip={"x": max(x, 0), "y": max(y, 0), "width": w, "height": h}); print("wrote", OUT / name)
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(str(PROFILE), headless=True, channel="chromium", viewport=VIEW, device_scale_factor=2)
@@ -49,8 +53,25 @@ if __name__ == "__main__":
         app = app_frame(page)
         try: app.get_by_text("Root blockers").first.wait_for(timeout=60000)  # the Health tab has its data
         except TimeoutError: fail(page, "The Health tab did not finish loading")
-        tabs, panel = app.get_by_role("tablist").first.bounding_box(), app.get_by_role("tabpanel").first.bounding_box()
-        top = max(tabs["y"] - HEADROOM, 0); bottom = min(panel["y"] + panel["height"] + PAD, VIEW["height"])
         OUT.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=OUT / "health.png", clip={"x": max(tabs["x"] - PAD, 0), "y": top, "width": tabs["width"] + 2 * PAD, "height": bottom - top})
-        ctx.close(); print("wrote", OUT / "health.png", "- look at it before using it in a video")
+        for name, label in [("health.png", "Health"), ("flow.png", "Flow and forecast"), ("standup.png", "Stand")]:
+            if not app.get_by_role("tab", name=label).count(): print(f"skipped {label}: the deployed app has no such tab"); continue  # an older deploy
+            app.get_by_role("tab", name=label).click(); page.wait_for_timeout(4000)  # ponytail: fixed wait, the other tabs have no loading marker
+            tabs, panel = app.get_by_role("tablist").first.bounding_box(), app.get_by_role("tabpanel").first.bounding_box()
+            top = max(tabs["y"] - HEADROOM, 0); bottom = min(panel["y"] + panel["height"] + PAD, VIEW["height"])
+            crop(page, name, tabs["x"] - PAD, top, tabs["width"] + 2 * PAD, bottom - top)
+        # the Blocker map is a global page: open it from the sidebar link, hover the root blocker, crop the app's iframe
+        app_id = re.search(r"/apps/([0-9a-f-]{36})/", page.url).group(1)
+        page.goto(f"https://{SITE}/jira/apps/{app_id}/x", wait_until="domcontentloaded")  # a 404 page, but Jira's sidebar still lists the app's global pages
+        link = page.get_by_role("link", name="Blocker map").first
+        link.wait_for(timeout=30000); page.goto(urljoin(page.url, link.get_attribute("href")), wait_until="domcontentloaded")
+        for _ in range(60):
+            m = next((f for f in page.frames if f.get_by_text("Table view").count()), None)
+            if m: break
+            page.wait_for_timeout(1000)
+        else: fail(page, "The Blocker map did not load")
+        m.get_by_text("Root blocker (square)").first.wait_for(timeout=30000); page.wait_for_timeout(3000)
+        m.locator("svg:not(.sw) rect").first.hover(); page.wait_for_timeout(1000)  # the root blocker: its tooltip names the owner and what it frees
+        f, end = m.frame_element().bounding_box(), m.get_by_text("Table view").first.bounding_box()
+        crop(page, "map.png", f["x"], f["y"], f["width"], end["y"] + end["height"] + PAD - f["y"])
+        ctx.close(); print("look at every PNG before using it in a video")
