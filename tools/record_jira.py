@@ -17,7 +17,8 @@ from urllib.parse import urljoin
 from playwright.sync_api import TimeoutError, sync_playwright
 from login_profile import PROFILE, signed_in
 
-OUT = Path(__file__).resolve().parent.parent / "build" / "jira"
+import os
+OUT = Path(os.environ.get("RJ_OUT") or Path(__file__).resolve().parent.parent / "build" / "jira")  # RJ_OUT / RJ_SCALE: a second pass at 1x gives docs/shots, the 2x pass gives docs/video/assets/hires
 if len(sys.argv) < 3: sys.exit("Usage: record_jira.py <site> <project>, e.g. yoursite.atlassian.net DEMO")
 SITE, PROJECT = sys.argv[1], sys.argv[2]
 VIEW = {"width": 1100, "height": 2400}  # narrow, so the text stays large in the video; tall, so the Health tab fits without scrolling
@@ -43,10 +44,11 @@ def crop(page, name, x, y, w, h):
 
 if __name__ == "__main__":
     with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(PROFILE), headless=True, channel="chromium", viewport=VIEW, device_scale_factor=2)
+        ctx = p.chromium.launch_persistent_context(str(PROFILE), headless=True, channel="chromium", viewport=VIEW, device_scale_factor=int(os.environ.get("RJ_SCALE", 2)))
         if not signed_in(ctx, SITE): sys.exit(f"Not signed in to {SITE}. Run first: uv run --with playwright python tools/login_profile.py {SITE}")
         page = ctx.pages[0]; page.goto(f"https://{SITE}/browse/{PROJECT}", wait_until="domcontentloaded")
-        tab = page.get_by_role("link", name="Flow health").first  # the project tab; its link carries the real app URL
+        PROD_ENV = "d3d9eee8-e33e-46c8-a04a-8c3d33315233"  # production environment id (forge environments list); a development install adds a second, older tab
+        tab = page.locator(f'a[href*="{PROD_ENV}"]').first  # the production project tab; its link carries the real app URL
         try: tab.wait_for(state="attached", timeout=30000)
         except TimeoutError: fail(page, f'No "Flow health" tab on project {PROJECT}: add it with "+" at the end of the tabs')
         page.goto(urljoin(page.url, tab.get_attribute("href")), wait_until="domcontentloaded")
