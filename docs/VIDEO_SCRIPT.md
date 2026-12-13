@@ -1,3 +1,5 @@
+Uploaded: v8 (https://youtu.be/Ya2BEOb3xPs, 2:00, public, 2026-12-13) = v7 (sharp 2x Jira captures) without the yellow notes in the AI-assistant scene. Devpost and the README link v8. Older cuts stay in `docs/video/`.
+
 # Video script
 
 ## Current cut: docs/video/flow-doctor-demo-v6.mp4 (2:00)
