@@ -118,7 +118,7 @@ export async function health({ projectKey: p, days = 7, graph = false }) {
   const r = await healthData(p, days);
   if (r.failed !== undefined || !r.h) return UNAVAILABLE({ score: null, today: [] }, r.failed);
   const { graph: g, ...h } = r.h;
-  return { fetched: r.o.issues.length, ...h, ...(graph ? { graph: g } : {}), partial: r.o.truncated || r.h.timedOut || r.d.truncated, ...(r.d.truncated ? { doneTruncated: true } : {}) }; // a cut finished-issue search also makes the delivery estimate unavailable
+  return { fetched: r.o.issues.length, ...h, ...(graph ? { graph: g } : {}), partial: r.o.truncated || r.h.timedOut || r.d.truncated, ...(r.d.truncated ? { doneTruncated: true } : {}), ...(r.o.truncated || r.h.timedOut ? { openCut: true } : {}) }; // a cut finished-issue search also makes the delivery estimate unavailable
 }
 
 export async function standup({ projectKey: p }) {

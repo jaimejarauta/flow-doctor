@@ -35,23 +35,23 @@ The examples below come from a three-issue test project, `CHK`. Two issues wait 
 1. **What do we unblock today?** (Health tab)
    - You see one action at the top: "Clear CHK-2 first. Nobody owns it. Clearing it frees CHK-1, CHK-3."
    - Below it: a table of root blockers, biggest first, with owners. Then the stuck issues, possible duplicates and a health score from 0 to 100. This project scores 80, because two of its three issues are blocked.
-   - With this, you can start the day knowing which issue to clear and who to ask.
+   - Use it to start the day knowing which issue to clear and who to ask.
 2. **When will the open work be done?** (Flow and forecast tab)
    - You see how long work usually takes, the statuses where it waits, and the open work that is getting old.
    - You also see likely delivery dates. Flow Doctor replays the team's past weeks many times and gives the dates by which half, most and nearly all of the replays finished.
    - On a new project with no finished work, the tab says so instead of guessing.
-   - With this, you can give a delivery date based on how the team has actually worked.
+   - It lets you give a delivery date based on how the team has actually worked.
 3. **What do I say at stand-up?** (Stand-up tab)
    - You see a few short sentences to read out: "Fix CHK-2 today. It frees 2 issues. Nobody owns it." Then "CHK-1 became blocked by CHK-2 in the last 24 hours."
-   - With this, you can run the daily meeting from one short list.
+   - The daily meeting can run from that one short list.
 4. **How does everything connect?** (Blocker map page, in Jira's Apps menu)
    - You see a picture of up to 150 linked issues. The root blocker to clear first is a ringed square. Point at it to light up the issues it frees.
-   - With this, you can show the team why one issue holds up the others.
+   - It shows the team why one issue holds up the others.
 5. **Can my AI assistant answer the same questions?** (MCP tools, for Rovo and other MCP clients)
    - Seven read-only tools give the same answers. Ask "Give me a health check of CHK and tell me what to unblock first", and the assistant gets the same action as the page.
    - The tools work out the answer inside Atlassian's cloud, so the assistant reads a short answer, not hundreds of raw issues.
    - `skill.md` tells any assistant which tool to call and what to say when data is missing.
-   - With this, you can ask your assistant what to unblock, without opening Jira.
+   - You can ask your assistant what to unblock, without opening Jira.
 
 Many tools draw blocker chains, and many forecast delivery. Flow Doctor joins the two: it picks one root blocker, names its owner, and says what clearing it changes.
 
@@ -90,7 +90,7 @@ The page needs none of this. Atlassian's MCP support for apps (`rovo:mcp`) is in
 
 1. A site admin opens Atlassian Administration, then **Apps**, **Sites**, your site, **Connected apps**, **Flow Doctor**, and turns on each tool. They are off until then.
 2. Each user opens **Flow health** once. This gives Atlassian the user's consent for the app (see https://id.atlassian.com/manage-profile/apps). Without it, calls from an assistant can fail.
-3. Custom agents in Rovo Studio can now use the tools. For another MCP client, such as a command-line coding assistant, add the server `https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`. For example: `AI assistant mcp add --transport http flow-doctor https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f`.
+3. Custom agents in Rovo Studio can now use the tools. For another MCP client, add the server URL `https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f` to its MCP server settings (HTTP transport). In a JSON config this is usually `{"mcpServers": {"flow-doctor": {"type": "http", "url": "https://mcp.atlassian.com/forge/960de0e0-becc-43c4-801a-72033cda534f"}}}`; the exact keys vary by client.
 4. Sign in through the browser when the client asks, and pick the site where you turned the tools on.
 5. Ask: "Give me a health check of KEY and tell me what to unblock first."
 
