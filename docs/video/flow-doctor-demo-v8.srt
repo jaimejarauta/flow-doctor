@@ -1,0 +1,91 @@
+1
+00:00:00,500 --> 00:00:06,647
+Here is a problem every software team knows. The new release is late, and Jira shows it as blocked.
+
+2
+00:00:07,197 --> 00:00:11,102
+It waits on new servers, and the servers wait on a security review.
+
+3
+00:00:11,651 --> 00:00:16,987
+That review is the root blocker. It waits on nothing, but it holds up everything behind it.
+
+4
+00:00:17,538 --> 00:00:21,012
+Flow Doctor finds that issue for you, and names who should clear it.
+
+5
+00:00:22,100 --> 00:00:25,565
+Here we can see its Flow health page, on a small test project.
+
+6
+00:00:26,115 --> 00:00:32,438
+At the top is one action: assign an owner to CHK-2. Nobody owns it, and it blocks 2 issues.
+
+7
+00:00:32,987 --> 00:00:37,069
+Below, a table lists every root blocker, biggest first, with its owner.
+
+8
+00:00:37,618 --> 00:00:41,435
+The health score is 80 out of 100. Blocked work cost it points.
+
+9
+00:00:42,533 --> 00:00:44,788
+Now let's look at the Flow and forecast tab.
+
+10
+00:00:45,338 --> 00:00:49,552
+It shows how long work takes, and when the open work is likely to be done.
+
+11
+00:00:50,102 --> 00:00:55,580
+This test project is new, with no finished work yet, so the tab says so instead of guessing.
+
+12
+00:00:56,666 --> 00:01:00,710
+The Stand-up tab gives a few sentences to read out at the daily meeting.
+
+13
+00:01:01,260 --> 00:01:05,996
+First, what to fix today. Then, which issues became blocked in the last day.
+
+14
+00:01:07,099 --> 00:01:11,040
+Now let's open the Blocker map. It draws how issues wait on each other.
+
+15
+00:01:11,590 --> 00:01:16,235
+The ringed square is the root blocker. Point at it to see its owner, and what it frees.
+
+16
+00:01:17,333 --> 00:01:22,023
+Flow Doctor is built on Atlassian Forge, and runs on Atlassian's own cloud.
+
+17
+00:01:22,573 --> 00:01:26,203
+It reads your Jira data, never changes it, and stores nothing.
+
+18
+00:01:26,753 --> 00:01:32,993
+The same answers also go to AI assistants through MCP: a standard way for them to use tools.
+
+19
+00:01:34,099 --> 00:01:38,937
+Now let's see an AI assistant use it. Here it calls Flow Doctor on the test project.
+
+20
+00:01:39,487 --> 00:01:44,762
+Look at the line that starts with today. It names the security review, and says nobody owns it.
+
+21
+00:01:45,312 --> 00:01:47,821
+Next, we mark that review as done in Jira.
+
+22
+00:01:48,371 --> 00:01:52,737
+Then we ask again. The score is 100, and nothing is left to unblock.
+
+23
+00:01:53,833 --> 00:01:59,261
+Flow Doctor shows what to clear first, and who to ask, in Jira or through your AI assistant.
