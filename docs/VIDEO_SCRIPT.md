@@ -2,7 +2,7 @@
 
 ## Current cut: docs/video/flow-doctor-demo-v9.mp4 (2:08)
 
-v9 = v8 with every Jira scene recaptured from the production app (Health "Clear CHK-2 first", Stand-up tab, How we count) and narration quoting the on-screen text. Not uploaded yet: v8 is the public https://youtu.be/7uo13q-JTnk, still linked from Devpost and the README until v9 is uploaded. Voice only (Kokoro-82M, voice `af_heart`, speed 0.95), no music. Older cuts stay in `docs/video/`.
+v9 = v8 with every Jira scene recaptured from the production app (Health "Clear CHK-2 first", Stand-up tab, How we count) and narration quoting the on-screen text. On YouTube at https://youtu.be/7uo13q-JTnk (2:08), linked from Devpost and the README. Voice only (Kokoro-82M, voice `af_heart`, speed 0.95), no music. Older cuts keep only their captions and narration in `docs/video/`.
 
 Narration and on-screen captions: `docs/video/narration-v9.txt` (source: `tools/narration_v9.py`). Scenes:
 
