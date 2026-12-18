@@ -1,5 +1,18 @@
 # Video script
 
+## Next cut (v10): plan, not recorded yet
+
+One message: "Your coding agents are picking the wrong tickets. Flow Doctor tells them, and your team, which one to clear first." About 90 s. Three numbers at most: frees 2 issues, 1.5 times, 7 projects. Three terms at most, each explained when it appears: blocker, root blocker, MCP.
+
+1. **The wrong ticket (0-15 s).** A coding agent takes the oldest ticket, CHK-1, and stalls: CHK-1 waits on a security review, CHK-2, that nobody owns. Narration: "Coding agents now pick up tickets on their own. This one took the oldest ticket. It can't move: it waits on a review nobody owns."
+2. **Flow Doctor names the right one (15-35 s).** The MCP terminal scene, re-recorded with `tools/mcp_demo/record.py`: the agent calls `next-issue-for-agent` on CHK and gets CHK-2, "Clearing it frees CHK-1, CHK-3", and `insteadOf` CHK-1, blocked. Narration: "Before it starts, the agent asks Flow Doctor. It gets the root blocker, the one issue that frees the others."
+3. **Does that help? (35-50 s).** One chart: waiting ended on 988 past days in 7 Apache projects, Flow Doctor's pick against "oldest blocker first", 1.5 times. Narration: "We replayed twelve years of Apache's public Jira. Clearing our pick would have ended one and a half times as much waiting. Not on every project: it lost on one of seven."
+4. **The same answer for people (50-75 s).** Keep the v9 Health tab and Stand-up tab footage ("Clear CHK-2 first", "Fix CHK-2 today. It frees 2 issues.") and the Blocker map shot.
+5. **How it is built (75-85 s).** Keep the v9 diagram: Forge, read-only, stores nothing, the same answers through MCP.
+6. **End card (85-90 s).** "Flow Doctor: clear the blocker that frees the most work." Repo link.
+
+Before recording: deploy the app with the new tool to production (owner OK needed), turn the tool on under Connected apps, and record real calls. The chart takes its numbers from `docs/backtest-apache.json`, and the build check should compare them like the other numbers.
+
 ## Current cut: docs/video/flow-doctor-demo-v9.mp4 (2:08)
 
 v9 = v8 with every Jira scene recaptured from the production app (Health "Clear CHK-2 first", Stand-up tab, How we count) and narration quoting the on-screen text. On YouTube at https://youtu.be/7uo13q-JTnk (2:08), linked from Devpost and the README. Voice only (Kokoro-82M, voice `af_heart`, speed 0.95), no music. Older cuts keep only their captions and narration in `docs/video/`.

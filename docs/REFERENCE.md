@@ -2,7 +2,7 @@
 
 The technical detail behind the [README](../README.md). How each number is counted, and what the app cannot see, is in [LIMITS.md](LIMITS.md).
 
-## The seven tools
+## The eight tools
 
 | Tool | Answers |
 |---|---|
@@ -13,6 +13,7 @@ The technical detail behind the [README](../README.md). How each number is count
 | `flow-metrics(projectKey)` | Cycle time, estimated flow efficiency, time per status, aging work in progress |
 | `forecast-delivery(projectKey, remaining?)` | Delivery dates reached in 50, 85 and 95% of simulated runs |
 | `standup-brief(projectKey)` | Actions, what changed in the last 24 hours, top stuck issues, as sentences to read aloud |
+| `next-issue-for-agent(projectKey)` | Which ticket a coding agent should take: the first root blocker in the health ranking that nobody owns, what it frees, the higher-ranked blockers people own (`heldByPeople`), and the oldest unowned ticket it would otherwise take (`insteadOf`) |
 
 ## How it works
 
@@ -44,6 +45,37 @@ How flow metrics are computed:
 | "No forecast yet: ..." | The forecast could not run: under one full week of history, or no issue finished in the weeks read. An open backlog too large to read gives its own message. |
 
 A new project has no history beyond creation, so stuck counts and forecasts stay thin until issues age and get resolved. Set the threshold to 0 days to list every started issue whose age is known. [docs/demo-data.md](docs/demo-data.md) explains how we built history for the demo site.
+
+## Apache backtest
+
+`flow-doctor/scripts/backtest-apache.mjs` replays public Apache Jira history through the app's own code. Results: `docs/backtest-apache.json` (fetched 2026-12-18).
+
+Data:
+- Anonymous REST API of issues.apache.org, one request a second, every page cached on disk (`scripts/.apache-cache/`, not committed).
+- Projects KAFKA, HADOOP, HIVE, SPARK, HBASE, FLINK and CASSANDRA. Per project: every issue with a blocker link, with its full changelog (6,611 issues, 4,196 links between issues of the same project), and the created and resolved dates of every resolved issue, for the forecast check.
+- A link's dates come from "Link" entries in the changelog of either issue, removals included. A link with no entry counts from the day both issues existed. An issue counts as finished from its current Resolved date, so a reopened issue counts as open until its last resolution. Links to other projects are dropped.
+
+Blocker pick, on the first day of each month from 2014-02 to 2025-12 (988 project-days with at least one blocker):
+- The day's snapshot (open issues and the links standing that day) goes through the same `healthReport` the Health tab uses. Flow Doctor's pick is its first action (with the other blockers of a joint action, if any). The baseline is the open blocker with the oldest created date.
+- For each pick we take the issues it frees (all their open blockers are in the pick) and count, per freed issue, the days from that day until the pick was actually resolved, or the freed issue itself was, or the data ends, at most 365 days per issue. This is how much waiting clearing the pick that day would have ended.
+- The last year before the fetch is left out, so the waiting it counts is over.
+
+| | Flow Doctor | Oldest blocker first |
+|---|---|---|
+| Issues freed (sum over 988 days) | 1,962 | 1,130 |
+| Issue-days of waiting ended | 572,349 | 374,812 |
+| Days it ended more waiting | 433 | 136 |
+
+The two picks were the same on 283 days, and 419 days were ties on waiting. By project, waiting ended (Flow Doctor / oldest first): Hive 3.05, Hadoop 1.94, Kafka 1.55, Spark 1.33, Flink 1.04, HBase 0.98, Cassandra 0.89.
+
+Read these with care:
+- The number of issues freed is close to what the ranking aims for, so it favours Flow Doctor by construction. The waiting ended is the fairer measure: it comes from when the blockers were really resolved, which the ranking never sees.
+- A link says one issue waits on another. It does not show the blocker caused the delay, and many Apache links stay in place long after anyone cares.
+- Month starts overlap: a blocker that stays open for years is counted again each month.
+
+Forecast check, on the first day of each month from 2014-02 to 2026-06 (1,035 project-days):
+- `forecast()` from `flow.js` with the last 12 weeks of resolved issues, for the next N issues, where N is the project's average output for six weeks. We compare its 50, 85 and 95% dates with the day the N-th issue after that day was resolved.
+- The dates held in 62%, 77% and 83% of the checks. The forecast is too sure of itself: its 85% date behaves like a 3-in-4 date. It assumes the pace of the last 12 weeks continues, and on Apache projects the pace often changes (bulk closes, releases).
 
 ## Size of the answer
 

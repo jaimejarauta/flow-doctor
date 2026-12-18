@@ -2,7 +2,7 @@
 
 **Project name:** Flow Doctor
 
-**Tagline:** Flow Doctor tells a Jira team which blocked issue to clear first, and who should clear it.
+**Tagline:** Flow Doctor tells a Jira team, and its coding agents, which blocked issue to clear first, and who should clear it.
 
 **Category:** Apps for Software Teams (issue triage)
 
@@ -19,7 +19,9 @@
 ## Project description
 
 ### Inspiration
-A stand-up often ends with one question: three issues are blocked, so which do we clear first?
+Coding agents now pick up Jira tickets on their own. They take the oldest ticket, or the top of the backlog. Meanwhile one review that nobody owns holds up three other tickets.
+
+A stand-up often ends with the same question: three issues are blocked, so which do we clear first?
 
 Jira shows each issue, and dashboards count the blocked ones. Neither names the one issue to clear.
 
@@ -40,7 +42,11 @@ It gives the answer in four places:
 - **Stand-up tab.** It answers "what do I say at stand-up?". You see a few short sentences: the actions, then what became blocked or unblocked in the last 24 hours, then the issues stuck longest. The daily meeting can run from that one short list.
 - **Blocker map** (Jira's Apps menu). It answers "how does everything connect?". You see up to 150 linked issues, with the root blocker to clear first drawn as a ringed square. It shows the team why one issue holds up the others.
 
-AI assistants get the same answers. Seven read-only tools run on the Atlassian MCP server, for Rovo and other MCP clients. You can ask your assistant what to unblock without opening Jira.
+AI assistants get the same answers. Eight read-only tools run on the Atlassian MCP server, for Rovo and other MCP clients. You can ask your assistant what to unblock without opening Jira.
+
+Coding agents can ask for work. The tool `next-issue-for-agent` hands an agent the blocker that nobody owns and that frees the most other issues, with the reason. Blockers a person owns are never handed out. The answer also names the ticket the agent would have taken by age.
+
+We checked the pick on public Apache Jira history: 7 projects, the first day of every month from 2014 to 2025. Clearing Flow Doctor's pick would have ended 1.5 times as much waiting as clearing the oldest blocker first. It did worse on one project of the seven (Cassandra). The method, the script and the raw results are in the repository.
 
 When a number is an estimate, or a search was cut short, the answer says so.
 
@@ -53,11 +59,12 @@ When a number is an estimate, or a search was cut short, the answer says so.
 
 ### Meeting the technical requirement
 - Flow Doctor is a Forge app, built on Forge after 2026-10-27.
-- Its manifest has a Jira project page (`jira:projectPage`), a Jira global page for the Blocker map, and a `rovo:mcp` module with seven actions.
+- Its manifest has a Jira project page (`jira:projectPage`), a Jira global page for the Blocker map, and a `rovo:mcp` module with eight actions.
 - It reads Jira through the REST API v3.
 
 ### Bonus: Best app with Atlassian MCP
-- The seven tools are exposed through the Atlassian MCP server with `rovo:mcp`.
+- The eight tools are exposed through the Atlassian MCP server with `rovo:mcp`.
+- One tool exists only for agents: `next-issue-for-agent` tells a coding agent which ticket to take, so agents clear what holds the team up instead of taking the oldest ticket.
 - The Jira page and the tools share the same read-only code, so an assistant and a person see the same answer.
 - The tools do the work inside Atlassian's cloud and return a short answer. In an offline comparison on generated data shaped like our 74-issue test project, the answer is about 8 KB, while the raw issue data behind it is about 53 KB (`npm run bench`). It is a synthetic payload comparison, not a live Jira measurement.
 - `skill.md` is an open-source skill for other agents. It maps questions to tools, and says what to tell the user when data is missing or partial.
