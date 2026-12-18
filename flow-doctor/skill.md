@@ -1,11 +1,11 @@
 ---
 name: flow-doctor
-description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for stand-up triage ("what do we unblock today"), blocker root cause ("why is PAY-123 not shipping"), delivery confidence ("will we finish by date X") and duplicate checks ("is this bug a duplicate"). Read-only.
+description: Diagnose Jira delivery flow with the Flow Doctor MCP tools. Use for stand-up triage, picking the next ticket for a coding agent ("what do we unblock today"), blocker root cause ("why is PAY-123 not shipping"), delivery confidence ("will we finish by date X") and duplicate checks ("is this bug a duplicate"). Read-only.
 ---
 
 # Flow Doctor
 
-Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). Project keys are upper-cased for you (`pay` works); issue keys must be upper case. They run as the calling user, so Jira permissions apply.
+Eight read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). Project keys are upper-cased for you (`pay` works); issue keys must be upper case. They run as the calling user, so Jira permissions apply.
 
 ## Setup
 1. An admin enables the tools: Atlassian Administration, Apps, Sites, your site, Connected apps, Flow Doctor, then turn on each tool you want (`rovo:mcp` is in preview). Tools are off until then. Atlassian also requires that each user has an app consent entry under Connected apps (https://id.atlassian.com/manage-profile/apps). Without it, calls made from a client can fail. Open **Flow health** once as that user before you connect a client.
@@ -22,6 +22,7 @@ Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). P
 | Is X a duplicate? | `find-similar-issues(issueKey)` |
 | Where does time go? | `flow-metrics(projectKey)` |
 | When will it be done? | `forecast-delivery(projectKey, remaining?)` |
+| Which ticket should a coding agent take? | `next-issue-for-agent(projectKey)` |
 
 ## Stand-up: what do we unblock today
 1. `project-health(projectKey="PAY")`. Read `today` first: zero to three actions, each with `assignee`, `action`, `why`, `unblocks` and `downstream`. If `today` is empty and `blockedCount` is above 0, report that: with `cycle: true` the blocked issues wait on each other in a loop and a person has to break a link. Report them in order, with the issue key and owner. Do not reorder them; they are ranked by issues freed, then downstream issues, then issue-days of link age, then confirmed idle time. `unblocks` counts every fetched issue; `downstream` only the followed chains. When several blockers are needed together, `alsoNeeded` lists the others and `needsLine` what each ticket still waits on: say that, never "all of them first". `jointFrees` lists what this action frees on top of the earlier ones (a group, or a later single blocker). When `jointFreesAfter` is present, that gain holds only once those earlier blockers are cleared too: say "once X is cleared". `unblocks` are the issues that become unblocked once that issue is cleared. `downstream` also lists issues further down the chain or with other open blockers: do not say those are freed.
@@ -29,6 +30,13 @@ Seven read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). P
 3. For one action that needs detail, call `trace-blockers(issueKey=<an issue from unblocks, or from jointFrees when unblocks is empty>)`.
 4. `backlogIdleCount` and `backlogIdle` are unstarted tickets (To Do category) idle past the threshold. They are for backlog triage only: never call them stuck, and they do not lower the score.
 Use `days=3` for a fast team. Leave `days` out (or `null`) for the 7-day default.
+
+## Picking work for a coding agent
+1. Before an agent starts on a project, call `next-issue-for-agent(projectKey="PAY")`. Work on `pick.issue`: it waits on nothing open, nobody owns it, and clearing it frees the issues in `pick.frees`. Tell the team why in one line, using `pick.why`.
+2. Never take an issue in `heldByPeople`. A person owns it. Tell the team it ranks higher and who owns it.
+3. `insteadOf` is the oldest open unowned issue, the one an agent working by age would have taken. `blocked: true` means it waits on other open issues, so work on it would stall. Mention it only to explain the choice.
+4. `pick: null` means there is nothing for an agent to take: relay `message`. When `alsoNeeded` is not empty, the issues are only freed once those are cleared too: say so.
+5. This tool only reads. If the agent assigns itself the issue with another tool, the next call skips it, so a second agent gets the next blocker.
 
 ## Stand-up brief
 1. `standup-brief(projectKey="PAY")`. Read `brief` aloud, in order. Each sentence is short and complete: the actions first, then what became blocked or unblocked in the last 24 hours, then the top stuck issues.

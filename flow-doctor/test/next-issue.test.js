@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// A mocked Jira site answers every search with the same issues; the finished search is empty.
+const run = async (issues) => {
+  const { default: api } = await import('@forge/api');
+  const { nextIssue } = await import('../src/service.js');
+  const orig = api.asUser;
+  api.asUser = () => ({ requestJira: async (route) => { const u = String(route.value ?? route); const body = u.includes('/search/jql') ? { issues: /statusCategory(%20|\+)%3D(%20|\+)Done/.test(u) ? [] : issues } : null; return body ? { ok: true, json: async () => body } : { ok: false, status: 404, json: async () => ({}) }; } });
+  try { return await nextIssue({ projectKey: 'ab' }); } finally { api.asUser = orig; }
+};
+const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
+const st = { name: 'In Progress', statusCategory: { key: 'indeterminate' } };
+const issue = (n, { owner, blockedBy = [], age = 10 } = {}) => ({ key: `AB-${n}`, fields: { summary: `issue ${n}`, created: day(age), status: st, assignee: owner ? { displayName: owner } : null,
+  issuelinks: blockedBy.map((b) => ({ type: { name: 'Blocks', inward: 'is blocked by' }, inwardIssue: { key: `AB-${b}`, fields: { status: st } } })) }, changelog: { total: 0, histories: [] } });
+
+test('next issue: the unowned root blocker that frees the most, not the oldest ticket and not one a person owns', async () => {
+  // AB-1 is the oldest issue and frees nothing. AB-2 (Ana) frees three, AB-3 (nobody) frees two.
+  const r = await run([issue(1, { age: 90 }), issue(2, { owner: 'Ana' }), issue(3), issue(4, { blockedBy: [2] }), issue(5, { blockedBy: [2] }), issue(6, { blockedBy: [2] }), issue(7, { blockedBy: [3] }), issue(8, { blockedBy: [3] })]);
+  assert.equal(r.project, 'AB');
+  assert.equal(r.pick.issue, 'AB-3');
+  assert.deepEqual(r.pick.frees, ['AB-7', 'AB-8']);
+  assert.match(r.pick.why, /nobody owns it\. Clearing it frees AB-7, AB-8\./);
+  assert.deepEqual(r.heldByPeople, [{ issue: 'AB-2', assignee: 'Ana', frees: ['AB-4', 'AB-5', 'AB-6'] }]);
+  assert.deepEqual(r.insteadOf, { issue: 'AB-1', summary: 'issue 1', blocked: false, frees: [] });
+});
+
+test('next issue: no pick when every blocker is owned, or nothing is blocked', async () => {
+  const owned = await run([issue(1, { owner: 'Ana' }), issue(2, { blockedBy: [1] })]);
+  assert.equal(owned.pick, null);
+  assert.match(owned.message, /owned by a person/);
+  assert.equal(owned.heldByPeople[0].issue, 'AB-1');
+  const byAge = await run([issue(1, { blockedBy: [2], age: 90 }), issue(2)]); // the oldest ticket waits on the pick: an agent going by age would sit blocked
+  assert.deepEqual([byAge.pick.issue, byAge.insteadOf.issue, byAge.insteadOf.blocked], ['AB-2', 'AB-1', true]);
+  const calm = await run([issue(1), issue(2)]);
+  assert.equal(calm.pick, null);
+  assert.match(calm.message, /Nothing is blocked/);
+});

@@ -121,6 +121,28 @@ export async function health({ projectKey: p, days = 7, graph = false }) {
   return { fetched: r.o.issues.length, ...h, ...(graph ? { graph: g } : {}), partial: r.o.truncated || r.h.timedOut || r.d.truncated, ...(r.d.truncated ? { doneTruncated: true } : {}), ...(r.o.truncated || r.h.timedOut ? { openCut: true } : {}) }; // a cut finished-issue search also makes the delivery estimate unavailable
 }
 
+/**
+ * For a coding agent asking for work: the first root blocker in the health ranking that nobody owns, so it never takes a person's ticket.
+ * Higher-ranked blockers a person owns are named, for the agent to pass on. `insteadOf` is the oldest open unowned issue, the ticket an agent working by age would take, even when it is blocked itself.
+ */
+export async function nextIssue({ projectKey: p }) {
+  p = projectKey(p);
+  const r = await healthData(p, 7);
+  if (!r.h) return UNAVAILABLE({ project: p, pick: null }, r.failed);
+  const roots = r.h.rootBlockers, partial = r.o.truncated || r.h.timedOut;
+  const freesOf = (b) => (b.together.length || b.afterFrees ? b.groupFrees : b.frees);
+  const at = roots.findIndex((b) => b.assignee === 'UNASSIGNED');
+  const held = roots.slice(0, at < 0 ? 3 : at).slice(0, 3).map((b) => ({ issue: b.key, assignee: b.assignee, frees: freesOf(b) }));
+  const b = roots[at];
+  const pick = b && { issue: b.key, summary: b.summary, status: b.status, frees: freesOf(b), downstream: b.blocks, alsoNeeded: b.together, issueDaysWaiting: b.issueDaysWaiting,
+    why: `It waits on nothing open, and nobody owns it. ${freesOf(b).length ? `Clearing it${b.together.length ? ` together with ${b.together.join(' and ')}` : ''} frees ${freesOf(b).join(', ')}.` : `Alone it frees nothing yet: ${b.blocks.join(', ')} also wait on other issues.`}` };
+  const blocked = new Set(roots.flatMap((x) => x.blocks)), root = (k) => roots.find((x) => x.key === k);
+  const old = r.o.issues.filter((i) => !i.fields.assignee).sort((x, y) => Date.parse(x.fields.created) - Date.parse(y.fields.created))[0];
+  const insteadOf = old && old.key !== pick?.issue ? { issue: old.key, summary: old.fields.summary, blocked: blocked.has(old.key), frees: root(old.key) ? freesOf(root(old.key)) : [] } : null;
+  const message = pick ? null : roots.length ? 'Every root blocker is owned by a person. Tell them, do not take their ticket.' : 'Nothing is blocked: no blocker to clear. Take the next issue by your team\'s usual order.';
+  return { project: p, pick: pick ?? null, heldByPeople: held, insteadOf, message, partial, fetched: r.o.issues.length };
+}
+
 export async function standup({ projectKey: p }) {
   p = projectKey(p);
   const r = await healthData(p, 7, true);

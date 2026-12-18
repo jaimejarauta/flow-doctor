@@ -23,6 +23,7 @@ modules:
         - flow-metrics
         - forecast-delivery
         - standup-brief
+        - next-issue-for-agent
   action:
     - key: find-stuck-issues
       name: Find stuck issues
@@ -140,6 +141,20 @@ modules:
           type: string
           required: true
           description: Jira project key, e.g. PAY
+    - key: next-issue-for-agent
+      name: Next issue for an agent
+      function: nextIssue
+      actionVerb: GET
+      description: >
+        Use before a coding agent starts work: returns the unowned root blocker
+        that frees the most issues, and why. Blockers people own are listed in
+        heldByPeople, never picked. insteadOf is the oldest unowned issue.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. PAY
   function:
     - key: panel-resolver
       handler: index.handler
@@ -157,6 +172,8 @@ modules:
       handler: index.forecastDelivery
     - key: standup
       handler: index.standup
+    - key: nextIssue
+      handler: index.nextIssue
 resources:
   - key: panel
     path: src/frontend/index.jsx
