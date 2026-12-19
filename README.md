@@ -7,7 +7,7 @@ It is built for team leads, scrum masters and developers who run a daily stand-u
 
 We checked the pick on 12 years of public Apache Jira history: clearing it would have ended 1.5 times as much waiting as clearing the oldest blocker first. [How we checked](#does-the-pick-help-we-replayed-apaches-jira).
 
-- Demo video (1:26): <v10 YouTube URL>
+- Demo video (2:17): <v13 YouTube URL>
 - Install: use the install link in the Devpost entry. You build nothing.
 - Repository: https://github.com/jaimejarauta/flow-doctor
 

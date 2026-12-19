@@ -1,6 +1,15 @@
 # Video script
 
-## Current cut: docs/video/flow-doctor-demo-v10.mp4 (1:26), plan below, built 2026-12-19
+## Current cut: docs/video/flow-doctor-demo-v13.mp4 (2:17), built 2026-12-19
+v9's narration and scene order, with a new hook, a "Meet Flow Doctor" intro (logo `docs/video/assets/flow-doctor-logo.svg`), a three-tabs signpost, simpler tab wording, a larger blocker map from project DEMO (`docs/video/assets/map-demo.png`), a "what it adds" card, and a visual MCP scene. Music: "Where Dreams Drift" by Ketsa, CC BY 4.0 (`docs/video/music/CREDITS.txt`). Narration: `docs/video/narration-v13.txt` (source `tools/narration_v13.py`). Rebuild:
+
+```
+HF_HOME=<local dir> uv run --python 3.12 --with kokoro --with "torch>=2.6,<2.9" --with "numpy<2.3" --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v13
+uv run --no-project --with playwright==1.66.0 python tools/make_video_v13.py v13
+```
+
+
+## Earlier cut: v10 (1:26, agent reframe; files removed, plan kept for reference)
 
 Built as planned, with these differences: the MCP scene is one real `next-issue-for-agent` call recorded by `tools/mcp_demo/record_next.py` (`mcp-next.mp4`, raw answer `mcp-chk-next.json`; `record.py` no longer works because the inspector/mcp-remote path gets "Protocol or method header mismatch", so the new script calls the server directly with the saved login token); the chart compares waiting ended, scaled from `docs/backtest-apache.json`; the build asserts the picks, the 1.5 ratio and that Cassandra is the only project below 0.95. Numbers said: 2, 1.5, 7. Terms explained: blocked, root blocker, MCP. Rebuild:
 
