@@ -63,6 +63,10 @@ The examples below come from a three-issue test project, `CHK`. Two issues wait 
    - If the agent assigns itself the ticket, the next agent that asks gets the next blocker.
    - Your agents work on what unblocks the team, not on what is oldest.
 
+## What it adds to existing tools
+
+Other Jira apps already draw blocker maps or find the longest chain. Flow Doctor adds the decision: it ranks every root blocker by how much work clearing it frees, flags the ones nobody owns, and gives the same pick to the team (Flow health, Stand-up) and to AI coding agents through MCP (`next-issue-for-agent`).
+
 ## Does the pick help? We replayed Apache's Jira
 
 Apache's Jira is public. We read the blocker links and finish dates of 7 large projects: Kafka, Hadoop, Hive, Spark, HBase, Flink and Cassandra. For the first day of every month from 2014 to 2025 (988 days), we rebuilt each project as it was that day and ran Flow Doctor's ranking on it. We compared its pick with a simple rule: "clear the oldest open blocker first".
