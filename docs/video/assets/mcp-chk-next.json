@@ -1,0 +1,28 @@
+{
+ "project": "CHK",
+ "pick": {
+  "issue": "CHK-2",
+  "summary": "Approve the security review",
+  "status": "Backlog",
+  "frees": [
+   "CHK-1",
+   "CHK-3"
+  ],
+  "downstream": [
+   "CHK-1",
+   "CHK-3"
+  ],
+  "alsoNeeded": [],
+  "issueDaysWaiting": 24,
+  "why": "It waits on nothing open, and nobody owns it. Clearing it frees CHK-1, CHK-3."
+ },
+ "heldByPeople": [],
+ "insteadOf": {
+  "issue": "CHK-1",
+  "summary": "Ship the checkout redesign",
+  "blocked": true,
+  "frees": []
+ },
+ "partial": false,
+ "fetched": 3
+}

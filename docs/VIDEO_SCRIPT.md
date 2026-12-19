@@ -1,6 +1,15 @@
 # Video script
 
-## Next cut (v10): plan, not recorded yet
+## Current cut: docs/video/flow-doctor-demo-v10.mp4 (1:26), plan below, built 2026-12-19
+
+Built as planned, with these differences: the MCP scene is one real `next-issue-for-agent` call recorded by `tools/mcp_demo/record_next.py` (`mcp-next.mp4`, raw answer `mcp-chk-next.json`; `record.py` no longer works because the inspector/mcp-remote path gets "Protocol or method header mismatch", so the new script calls the server directly with the saved login token); the chart compares waiting ended, scaled from `docs/backtest-apache.json`; the build asserts the picks, the 1.5 ratio and that Cassandra is the only project below 0.95. Numbers said: 2, 1.5, 7. Terms explained: blocked, root blocker, MCP. Rebuild:
+
+```
+HF_HOME=<local dir> uv run --python 3.12 --with kokoro --with "torch>=2.6,<2.9" --with "numpy<2.3" --with soundfile --with "misaki[en]" python tools/tts_kokoro.py v10
+uv run --with playwright python tools/make_video.py v10
+```
+
+Plan (as written before recording):
 
 One message: "Your coding agents are picking the wrong tickets. Flow Doctor tells them, and your team, which one to clear first." About 90 s. Three numbers at most: frees 2 issues, 1.5 times, 7 projects. Three terms at most, each explained when it appears: blocker, root blocker, MCP.
 
@@ -13,7 +22,7 @@ One message: "Your coding agents are picking the wrong tickets. Flow Doctor tell
 
 Before recording: deploy the app with the new tool to production (owner OK needed), turn the tool on under Connected apps, and record real calls. The chart takes its numbers from `docs/backtest-apache.json`, and the build check should compare them like the other numbers.
 
-## Current cut: docs/video/flow-doctor-demo-v9.mp4 (2:08)
+## Previous cut: docs/video/flow-doctor-demo-v9.mp4 (2:08)
 
 v9 = v8 with every Jira scene recaptured from the production app (Health "Clear CHK-2 first", Stand-up tab, How we count) and narration quoting the on-screen text. On YouTube at https://youtu.be/7uo13q-JTnk (2:08), linked from Devpost and the README. Voice only (Kokoro-82M, voice `af_heart`, speed 0.95), no music. Older cuts keep only their captions and narration in `docs/video/`.
 

@@ -1,0 +1,75 @@
+1
+00:00:00,500 --> 00:00:04,905
+Coding agents now pick up tickets on their own. This one took the oldest ticket.
+
+2
+00:00:05,455 --> 00:00:10,295
+It cannot move. It is blocked: it waits on a security review that nobody owns.
+
+3
+00:00:11,400 --> 00:00:18,157
+Before it starts, the agent asks Flow Doctor, through MCP: a standard way for assistants to use tools.
+
+4
+00:00:18,707 --> 00:00:23,814
+Flow Doctor names the root blocker: the issue that holds up the rest. It is the review.
+
+5
+00:00:24,899 --> 00:00:29,334
+Does that help? We replayed Apache's public Jira, project by project.
+
+6
+00:00:29,884 --> 00:00:34,170
+Each month, we compared Flow Doctor's pick with clearing the oldest blocker first.
+
+7
+00:00:34,719 --> 00:00:37,792
+Our pick would have ended 1.5 times as much waiting.
+
+8
+00:00:38,341 --> 00:00:41,155
+Not on every project: on one, it did worse.
+
+9
+00:00:42,266 --> 00:00:44,774
+People see the same answer on a Jira page.
+
+10
+00:00:45,324 --> 00:00:50,457
+It says: Clear CHK-2 first. Nobody owns it. Clearing it frees 2 issues.
+
+11
+00:00:51,007 --> 00:00:53,388
+Below, a table lists every root blocker.
+
+12
+00:00:54,500 --> 00:00:58,137
+The Stand-up tab turns it into sentences for the daily meeting.
+
+13
+00:00:58,688 --> 00:01:01,087
+First, what to fix today: CHK-2.
+
+14
+00:01:02,200 --> 00:01:04,990
+The Blocker map draws how issues wait on each other.
+
+15
+00:01:05,540 --> 00:01:07,397
+The ringed square is the root blocker.
+
+16
+00:01:08,500 --> 00:01:12,298
+Flow Doctor runs on Atlassian Forge, Atlassian's own cloud.
+
+17
+00:01:12,847 --> 00:01:16,477
+It reads your Jira data, never changes it, and stores nothing.
+
+18
+00:01:17,028 --> 00:01:20,230
+The same answers go to AI assistants, and to your team.
+
+19
+00:01:21,333 --> 00:01:24,478
+Flow Doctor: clear the blocker that frees the most work.

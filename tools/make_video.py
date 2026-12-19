@@ -42,7 +42,7 @@ W, H, FPS, SR = 1920, 1080, 30, 24000
 LEAD, GAP, TAIL = N.PAUSES
 MAX_SECONDS = 180  # our own cap (docs/VIDEO_SCRIPT.md); the rules allow just under 5:00
 ASSETS = ROOT / "docs" / "video" / "assets"
-MCP = ASSETS / "mcp-live.mp4"  # the live MCP scene; the build checks its captions against the two raw answers beside it
+MCP = ASSETS / ("mcp-next.mp4" if VER == "v10" else "mcp-live.mp4")  # the live MCP scene; the build checks its captions against the two raw answers beside it
 LABELS = {"D-4": ("New release", "release"), "D-5": ("New servers", "cluster"), "D-6": ("Security review", "security review")}  # short card title, word its real summary must contain
 OWNER = "Ana"
 SHOTS = [ROOT / "docs" / "video" / "assets" / "hires", ROOT / "docs" / "shots"]  # first folder holding all four at 2x wins; reorder to force one
@@ -82,13 +82,26 @@ def collect():
     lost = ft["scoreBreakdown"]
     assert (ft["score"], lost["blocked"], lost["stuck"], lost["duplicates"], ft["openCount"], ft["blockedCount"]) == (80, 20, 0, 0, 3, 2), ft
     assert ft["today"][0]["action"] == "Assign an owner to FT-3" and ft["today"][0]["unblocks"] == ["FT-1", "FT-2"], ft["today"]
-    page = PAGE.read_text(); before = json.loads((ASSETS / "mcp-chk-before.json").read_text()); after = json.loads((ASSETS / "mcp-chk-after.json").read_text())
-    assert (before["score"], before["scoreBreakdown"]) == (ft["score"], lost), before  # the live capture and the replay agree
-    bt = before["today"][0]; assert (bt["issue"], bt["assignee"], bt["ownerLine"], bt["unblocks"]) == ("CHK-2", "UNASSIGNED", "Nobody owns it.", ["CHK-1", "CHK-3"]), bt
-    assert (after["score"], after["blockedCount"], after["today"]) == (100, 0, []), after  # the clip ends on 100 and "Nothing to unblock"
+    page = PAGE.read_text(); bt_data = None; text = " ".join(cap for beats in NARR.values() for _, cap in beats)
+    if VER == "v10":  # the live next-issue-for-agent answer and the Apache replay, both saved beside the video
+        nxt = json.loads((ASSETS / "mcp-chk-next.json").read_text()); p = nxt["pick"]
+        assert (p["issue"], p["frees"], nxt["insteadOf"]["issue"], nxt["insteadOf"]["blocked"]) == ("CHK-2", ["CHK-1", "CHK-3"], "CHK-1", True), nxt
+        bj = json.loads((ROOT / "docs" / "backtest-apache.json").read_text()); sm = bj["summary"]; per = {}
+        for k, v in bj["projects"].items(): per[k] = sum(d["ours"]["waitDays"] for d in v["days"]) / sum(d["oldest"]["waitDays"] for d in v["days"])
+        ratio = sm["waitDays"]["ours"] / sm["waitDays"]["oldest"]
+        assert [k for k, r in per.items() if r < 0.95] == ["CASSANDRA"] and len(per) == 7 and round(ratio, 1) == 1.5, (per, ratio)
+        bt_data = {"oldest": sm["waitDays"]["oldest"], "ours": sm["waitDays"]["ours"], "ratioText": f"{ratio:.1f}"}
+        said = set(re.findall(r"\d+(?:\.\d+)?", re.sub(r"[A-Z]+-\d+", "", text)))
+        assert said <= {bt_data["ratioText"], str(len(ft["today"][0]["unblocks"]))}, said
+        for w in ("one and a half times", "Apache", "on one, it did worse"): assert w in " ".join(sp for beats in NARR.values() for sp, _ in beats), w
+    else:
+        before = json.loads((ASSETS / "mcp-chk-before.json").read_text()); after = json.loads((ASSETS / "mcp-chk-after.json").read_text())
+        assert (before["score"], before["scoreBreakdown"]) == (ft["score"], lost), before  # the live capture and the replay agree
+        bt = before["today"][0]; assert (bt["issue"], bt["assignee"], bt["ownerLine"], bt["unblocks"]) == ("CHK-2", "UNASSIGNED", "Nobody owns it.", ["CHK-1", "CHK-3"]), bt
+        assert (after["score"], after["blockedCount"], after["today"]) == (100, 0, []), after  # the clip ends on 100 and "Nothing to unblock"
+        said = set(re.findall(r"\d+", text))
+        assert said <= {"100", str(ft["score"]), str(lost["blocked"]), str(len(top["frees"])), str(ft["blockedCount"])}, said
     assert MCP.exists(), MCP
-    said = set(re.findall(r"\d+", " ".join(cap for beats in NARR.values() for _, cap in beats)))
-    assert said <= {"100", str(ft["score"]), str(lost["blocked"]), str(len(top["frees"])), str(ft["blockedCount"])}, said
     manifest = (ROOT / "flow-doctor" / "manifest.yml").read_text()
     assert re.search(r"scopes:\n\s+- read:jira-work\n(?!\s+- )", manifest) and "jira:projectPage" in manifest and "rovo:mcp" in manifest, "manifest"
     assert not re.search(r"\b(external|remotes?|storage|sql|kvs)\b", manifest), "the app is no longer read-only, storage-free and egress-free"
@@ -104,7 +117,7 @@ def collect():
     if SHOT.exists():
         w, h = struct.unpack(">II", SHOT.read_bytes()[16:24]); shot = {"src": SHOT.as_uri(), "w": w, "h": h, "sha": hashlib.sha1(SHOT.read_bytes()).hexdigest()}
     return {"chain": [{"key": k, "label": LABELS[k][0]} for k in walk], "top": {"owner": top["assignee"], "frees": len(top["frees"])},
-            "ft": {"score": ft["score"], "lost": lost["blocked"]}, "mcp": hashlib.sha1(MCP.read_bytes()).hexdigest(), "shot": shot, "assets": assets}
+            "ft": {"score": ft["score"], "lost": lost["blocked"]}, "bt": bt_data, "mcp": hashlib.sha1(MCP.read_bytes()).hexdigest(), "shot": shot, "assets": assets}
 
 
 def timeline():
@@ -166,7 +179,7 @@ def render(D, tl, stills):
     return seg
 
 
-VIDEO = {"assistant": MCP}  # scenes that are a recorded clip: only the captions are drawn by the page, then ffmpeg lays them over the clip
+VIDEO = {"pick" if VER == "v10" else "assistant": MCP}  # scenes that are a recorded clip: only the captions are drawn by the page, then ffmpeg lays them over the clip
 ZOOM = "crop=1560:877:0:0,scale=1920:1080"  # the terminal text sits top-left and is small: enlarge it, keeping the last line above the captions
 
 
