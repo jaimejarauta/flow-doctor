@@ -122,7 +122,7 @@ Other Jira apps already draw blocker maps, find the longest chain, or forecast d
 ## Third party / AI tools statement
 - **Third-party code:** four direct Forge packages (`@forge/api`, `@forge/bridge`, `@forge/react`, `@forge/resolver`). React comes in through UI Kit (`@forge/react`) and is not a direct dependency. The Blocker map page is bundled from source and includes parts of lodash, tslib and iframe-resizer (MIT; licence texts in `flow-doctor/static/map/dist/THIRD_PARTY_NOTICES.txt`). No other runtime dependencies. No external services or language-model calls at runtime.
 - **AI tools:** AI coding assistants helped write the code and docs under our direction. The demo video voice is generated locally with the Kokoro-82M text-to-speech model (voice `af_heart`). No API keys are needed or committed.
-- **Example data:** the MCP scene is a replay, laid out as a terminal, of one real call to the deployed app's `next-issue-for-agent` tool on a test project (CHK). It is not a screen capture. The Jira pages in the video are screenshots of the test site, not screen recordings. The Apache chart comes from `docs/backtest-apache.json`.
+- **Example data:** the MCP scene is drawn as cards from one real call to the deployed app's `project-health` tool on a test project (CHK), before and after the review is marked done; it is not a screen capture. The Jira pages in the video are screenshots of the test sites (CHK, and DEMO for the blocker map), not screen recordings. Music: "Where Dreams Drift" by Ketsa, CC BY 4.0.
 - **Data:** Flow Doctor stores no Jira data and sends nothing outside Atlassian. An MCP client you connect receives the tool results you ask for and applies its own policy (PRIVACY.md).
 
 ## Screenshots to upload
