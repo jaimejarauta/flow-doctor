@@ -200,9 +200,9 @@ def main():
     if stills: return
     voice(tl, total); (B / "scenes.txt").write_text("".join(f"file '{seg[n]}'\n" for n in tl))
     mp4 = OUT / f"flow-doctor-demo-{VER}.mp4"
-    mix = ("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit[v][sc];"  # voice; a copy of it drives the ducking
-           f"[2:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=-23dB,afade=t=in:st=0:d=3,afade=t=out:st={total - 4:.2f}:d=4[m];"
-           "[m][sc]sidechaincompress=threshold=0.015:ratio=10:attack=20:release=600[d];[v][d]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=9[a]")
+    mix = ("[1:a]aformat=sample_rates=48000:channel_layouts=stereo[v];"  # voice
+           f"[2:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=-36dB,afade=t=in:st=0:d=3,afade=t=out:st={total - 4:.2f}:d=4[m];"  # one steady level, no ducking: pauses sound like speech
+           "[v][m]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=9[a]")
     subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(B / "scenes.txt"), "-i", str(B / "voice.wav"), "-stream_loop", "-1", "-i", str(MUSIC),
                     "-filter_complex", mix, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-t", f"{total:.3f}",
                     "-movflags", "+faststart", str(mp4)], check=True)  # scenes are joined as they are; only the audio is encoded
