@@ -1,0 +1,19 @@
+Many tickets can be stuck behind one ticket that nobody owns.
+
+Meet Flow Doctor. It lives inside Jira, and it finds that one ticket.
+
+Say a coding agent picks up the oldest ticket. But that ticket is blocked. It waits on a security review that nobody owns.
+
+So the agent first asks Flow Doctor, through M C P: a standard way for AI tools to ask apps for help. Flow Doctor answers: do the security review first. It is the root blocker, the ticket that holds up the rest. Clearing it frees two tickets.
+
+We tested this on Apache's public Jira, month by month. Flow Doctor's pick ended one and a half times more waiting than clearing the oldest blocker first. On one project, it did worse.
+
+People get the same answer on a Jira page. Clear CHK-2 first. Nobody owns it.
+
+The Stand-up tab turns it into sentences for the daily meeting.
+
+The Blocker map shows who waits on whom. The square is the root blocker.
+
+Flow Doctor runs on Atlassian Forge, Atlassian's own cloud. It only reads your Jira data, and stores nothing.
+
+Flow Doctor: clear the blocker that frees the most work.
