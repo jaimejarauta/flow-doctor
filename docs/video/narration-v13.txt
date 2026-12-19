@@ -1,0 +1,23 @@
+Somewhere in your Jira, a ticket nobody owns is quietly holding up the rest.
+
+The new release is late, and Jira shows it as blocked. It waits on new servers, and the servers wait on a security review. That review is the root blocker. It waits on nothing, but it holds up everything behind it. Flow Doctor finds that issue for you, and names who should clear it.
+
+Meet Flow Doctor: a Jira app that finds the one blocker holding up the most work, and who should clear it.
+
+Flow Doctor gives you three tabs: Flow health, Flow and forecast, and Stand-up.
+
+First, the Flow health tab, on a small test project. At the top: clear CHK-2 first. Nobody owns it, and it frees two issues. Below, a table lists each root blocker and its owner. The health score is eighty out of a hundred. Blocked issues cost it twenty points.
+
+Next, the Flow and forecast tab. It shows how long work takes, and when open work will likely finish. This project is new, so it says: no finished work to measure yet. It does not guess.
+
+Last, the Stand-up tab: a few sentences to read at the daily meeting. It says what to fix today: CHK-2, which frees two issues. And which issues became blocked or unblocked since yesterday. None did.
+
+Now let's open the Blocker map. It draws how issues wait on each other. The squares are root blockers, and the ringed one is the first to clear. Point at it to see its owner, and what it frees.
+
+Other Jira apps also draw blocker maps. Flow Doctor goes further: it picks the root blocker to clear first, says who should clear it, and tells AI assistants.
+
+Flow Doctor is built on Atlassian Forge. It reads your Jira data, never changes it, and stores nothing. You can also reach Flow Doctor through M C P, so an AI assistant or coding agent knows which ticket to work on to free the most work.
+
+Now let's see an AI assistant use it. Here it calls Flow Doctor on the test project. Flow Doctor answers: fix the security review today. Nobody owns it. Next, we mark that review as done in Jira. Then we ask again. The score is a hundred, and nothing is left to unblock.
+
+Flow Doctor shows what to clear first, and who to ask, in Jira or through your AI assistant.

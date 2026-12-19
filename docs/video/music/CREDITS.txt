@@ -1,4 +1,5 @@
-"Floating Cities" by Kevin MacLeod (incompetech.com)
+"Wallpaper" by Kevin MacLeod (incompetech.com)
 Licensed under Creative Commons: By Attribution 4.0 License
 http://creativecommons.org/licenses/by/4.0/
-Used as a quiet bed under the voice in flow-doctor-demo-v11.mp4.
+Used as a quiet bed under the voice in flow-doctor-demo-v13.mp4 (file wallpaper.mp3).
+Earlier cuts (v11, v12) used "Floating Cities" by Kevin MacLeod (same license), file bed.mp3.
