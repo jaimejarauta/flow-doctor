@@ -41,7 +41,7 @@ PAGE = ROOT / "tools" / f"video_{VER}.html"; FFMPEG = shutil.which("ffmpeg")
 W, H, FPS, SR = 1920, 1080, 30, 24000
 LEAD, GAP, TAIL = N.PAUSES
 MAX_SECONDS = 180  # our own cap (docs/VIDEO_SCRIPT.md); the rules allow just under 5:00
-ASSETS = ROOT / "docs" / "video" / "assets"; MUSIC = ROOT / "docs" / "video" / "music" / "wallpaper.mp3"
+ASSETS = ROOT / "docs" / "video" / "assets"; MUSIC = ROOT / "docs" / "video" / "music" / "where-dreams-drift.mp3"
 MCP = ASSETS / "mcp-live.mp4"  # the live MCP scene; the build checks its captions against the two raw answers beside it
 LABELS = {"D-4": ("New release", "release"), "D-5": ("New servers", "cluster"), "D-6": ("Security review", "security review")}  # short card title, word its real summary must contain
 OWNER = "Ana"
