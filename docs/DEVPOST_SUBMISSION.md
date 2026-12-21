@@ -72,7 +72,7 @@ When a number is an estimate, or a search was cut short, the answer says so.
 - `skill.md` is an open-source skill for other agents. It maps questions to tools, and says what to tell the user when data is missing or partial.
 
 ### How it differs
-Other Jira apps already draw blocker maps, find the longest chain, or forecast delivery, and Atlassian's own MCP server gives AI assistants plain Jira reads. Flow Doctor adds the decision on top: across the whole project it picks the one root blocker that frees the most work, flags it when nobody owns it, and hands that pick to people (Flow health, Stand-up) and to AI coding agents (the `next-issue-for-agent` MCP tool). A short to-do list rather than a dashboard: one blocker, its owner, and what clearing it moves.
+Other Jira apps already draw blocker maps, find the longest chain, or forecast delivery, and Atlassian's own MCP server gives AI assistants plain Jira reads. Flow Doctor adds the decision on top: across the whole project it picks the one root blocker that should free the most work, flags it when nobody owns it, and hands that pick to people (Flow health, Stand-up) and to AI coding agents (the `next-issue-for-agent` MCP tool). A short to-do list rather than a dashboard: one blocker, its owner, and what clearing it moves.
 
 ### Challenges
 - Issues created through the API start with no status history. So a daily script moved our demo issues forward, to build some history.
