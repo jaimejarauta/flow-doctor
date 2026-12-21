@@ -39,7 +39,7 @@ When a number is an estimate, or a search was cut short, the answer says so.
 ## Testing instructions for judges: step 5 (replace the whole step, including its sub-items)
 
 5. Optional: use the tools from an AI assistant. The page needs none of this, and `rovo:mcp` is in preview. Steps 1 to 3 below set it up. Then run these two checks.
-   - Agent tool: ask it to call `next-issue-for-agent` on KEY. Expected pick: KEY-2 "Approve the security review", because nobody owns it. It skips KEY-1 "Ship the checkout redesign", the oldest unowned ticket, which is itself blocked (`insteadOf`). It frees KEY-1 and KEY-3. KEY-2 is an approval, so a good agent hands it to a person. Our saved response on the CHK test project is `docs/video/assets/mcp-chk-next.json`. The new response fields (`state`, `conditionalFrees`, `prerequisites`) go live after the next deploy to production.
+   - Agent tool: ask it to call `next-issue-for-agent` on KEY. Expected pick: KEY-2 "Approve the security review", because nobody owns it. It skips KEY-1 "Ship the checkout redesign", the oldest unowned ticket, which is itself blocked (`insteadOf`). It frees KEY-1 and KEY-3. KEY-2 is an approval, so a good agent hands it to a person. Our saved response on the CHK test project is `docs/video/assets/mcp-chk-next.json`.
    - Health tool: ask "Give me a health check of KEY and tell me what to unblock first." The answer's `today` list holds the same action.
    1. A site admin opens Atlassian Administration, then Apps, Sites, your site, Connected apps, Flow Doctor, and turns on each tool.
    2. Each user opens Flow health once, to give the app consent (id.atlassian.com/manage-profile/apps). Without it, calls from an assistant can fail.
@@ -51,7 +51,6 @@ When a number is an estimate, or a search was cut short, the answer says so.
 
 ## Check
 
-- Step 5 still says the new response fields "go live after the next deploy to production". Production is now 2.18.0 (fix 6bac881), so that sentence is out of date. Drop it in DEVPOST_SUBMISSION.md before pasting.
 - Step 5 agent check expects KEY-2 to be picked and "frees KEY-1 and KEY-3": matches `nextIssue` in src/service.js (frees alone, `insteadOf` = oldest unowned ticket, here KEY-1 which is itself blocked).
 - If the new video opening replaces v13's MCP scene, the video line and the "Example data" bullet (MCP scene drawn as cards from a project-health call) no longer match. Not part of this paste.
 - The top paragraph and the "What it does" example use CHK-2 (the test project); the judge steps use KEY. Intentional, not drift.
