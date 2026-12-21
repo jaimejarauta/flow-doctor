@@ -273,15 +273,16 @@ const Forecast = ({ fc }) => {
   return (
     <Stack space="space.100">
       <Inline space="space.100" alignBlock="center">
-        <Heading size="medium">{fc.confidence?.p85 ? `Likely done by ${fc.confidence.p85}` : 'Likely done: beyond the forecast window'}</Heading>
+        <Heading size="medium">{fc.confidence?.p85 ? `85% of simulated runs done by ${fc.confidence.p85}` : '85% of simulated runs: beyond the forecast window'}</Heading>
         {(fc.estimated || fc.sample.small) && <Lozenge appearance="moved">rough</Lozenge>}
       </Inline>
       <Table
-        head={['Chance', 'Done by (UTC)', 'Weeks']}
-        rows={[['50% (even odds)', 'p50'], ['85% (likely)', 'p85'], ['95% (very likely)', 'p95']].map(([label, p]) => [
+        head={['Share of simulated runs', 'Done by (UTC)', 'Weeks']}
+        rows={[['50% of runs', 'p50'], ['85% of runs', 'p85'], ['95% of runs', 'p95']].map(([label, p]) => [
           { content: <Text>{label}</Text> }, { content: <Text>{when(fc.confidence?.[p])}</Text> }, { content: <Text>{fc.weeks?.[p] ?? '-'}</Text> },
         ])}
       />
+      <Text>Each row is the share of simulated runs that finished by that date. It is not a promise. On past Apache projects, the 50%, 85% and 95% dates held in 62%, 77% and 83% of checks.</Text>
     </Stack>
   );
 };

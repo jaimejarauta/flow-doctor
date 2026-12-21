@@ -130,17 +130,28 @@ export async function nextIssue({ projectKey: p }) {
   const r = await healthData(p, 7);
   if (!r.h) return UNAVAILABLE({ project: p, pick: null }, r.failed);
   const roots = r.h.rootBlockers, partial = r.o.truncated || r.h.timedOut;
-  const freesOf = (b) => (b.together.length || b.afterFrees ? b.groupFrees : b.frees);
+  const root = (k) => roots.find((x) => x.key === k);
+  const conditional = (b) => b.together.length > 0 || !!b.afterFrees;
+  const freesNow = (b) => (conditional(b) ? [] : b.frees); // freed by this ticket alone
+  const freesIf = (b) => (conditional(b) ? b.groupFrees : []); // freed only once the prerequisites are cleared too
+  const needs = (b) => [...new Set([...b.together, ...(b.after ?? [])])].map((k) => ({ issue: k, assignee: root(k)?.assignee ?? null }));
   const at = roots.findIndex((b) => b.assignee === 'UNASSIGNED');
-  const held = roots.slice(0, at < 0 ? 3 : at).slice(0, 3).map((b) => ({ issue: b.key, assignee: b.assignee, frees: freesOf(b) }));
+  const held = roots.slice(0, at < 0 ? 3 : at).slice(0, 3).map((b) => ({ issue: b.key, assignee: b.assignee, frees: freesNow(b), conditionalFrees: freesIf(b), prerequisites: needs(b) }));
   const b = roots[at];
-  const pick = b && { issue: b.key, summary: b.summary, status: b.status, frees: freesOf(b), downstream: b.blocks, alsoNeeded: b.together, issueDaysWaiting: b.issueDaysWaiting,
-    why: `It waits on nothing open, and nobody owns it. ${freesOf(b).length ? `Clearing it${b.together.length ? ` together with ${b.together.join(' and ')}` : ''} frees ${freesOf(b).join(', ')}.` : `Alone it frees nothing yet: ${b.blocks.join(', ')} also wait on other issues.`}` };
-  const blocked = new Set(roots.flatMap((x) => x.blocks)), root = (k) => roots.find((x) => x.key === k);
+  const list = (xs) => xs.join(', ');
+  const pick = b && { issue: b.key, summary: b.summary, status: b.status, frees: freesNow(b), conditionalFrees: freesIf(b), prerequisites: needs(b), downstream: b.blocks, alsoNeeded: b.together, issueDaysWaiting: b.issueDaysWaiting,
+    why: `It waits on nothing open, and nobody owns it. ${freesNow(b).length ? `Clearing it frees ${list(freesNow(b))}.` : freesIf(b).length ? `Alone it frees nothing yet. It frees ${list(freesIf(b))} only once ${list(needs(b).map((n) => `${n.issue} (${n.assignee === 'UNASSIGNED' ? 'nobody owns it' : n.assignee})`))} ${needs(b).length === 1 ? 'is' : 'are'} cleared too.` : `Alone it frees nothing yet: ${list(b.blocks)} also wait on other issues.`}` };
+  const blocked = new Set(roots.flatMap((x) => x.blocks));
   const old = r.o.issues.filter((i) => !i.fields.assignee).sort((x, y) => Date.parse(x.fields.created) - Date.parse(y.fields.created))[0];
-  const insteadOf = old && old.key !== pick?.issue ? { issue: old.key, summary: old.fields.summary, blocked: blocked.has(old.key), frees: root(old.key) ? freesOf(root(old.key)) : [] } : null;
-  const message = pick ? null : roots.length ? 'Every root blocker is owned by a person. Tell them, do not take their ticket.' : 'Nothing is blocked: no blocker to clear. Take the next issue by your team\'s usual order.';
-  return { project: p, pick: pick ?? null, heldByPeople: held, insteadOf, message, partial, fetched: r.o.issues.length };
+  const insteadOf = old && old.key !== pick?.issue ? { issue: old.key, summary: old.fields.summary, blocked: blocked.has(old.key), frees: root(old.key) ? freesNow(root(old.key)) : [] } : null;
+  // The read is only "clear" when nothing is cut, looped or unchecked. Anything else goes to a human.
+  const state = partial ? 'partial' : r.h.cycle ? 'loop' : r.h.unverifiedBlockedCount > 0 || r.h.restrictedBlockers.length || r.h.traceTruncated || r.h.rankingSubset ? 'unchecked' : 'clear';
+  const doubt = { partial: 'The search was cut, so blockers may be missing.', loop: 'Some issues wait on each other in a loop.', unchecked: 'Some blockers could not be read or followed.' }[state];
+  const message = pick ? (doubt ? `${doubt} Ask a person to confirm before starting.` : null)
+    : roots.length ? `Every root blocker is owned by a person. Tell them, do not take their ticket.${doubt ? ` ${doubt}` : ''}`
+    : state === 'clear' ? 'Nothing is blocked: no blocker to clear. Take the next issue by your team\'s usual order.'
+    : `${doubt} We cannot say that nothing is blocked. Ask a person which issue to take.`;
+  return { project: p, state, pick: pick ?? null, heldByPeople: held, insteadOf, message, partial, fetched: r.o.issues.length };
 }
 
 export async function standup({ projectKey: p }) {

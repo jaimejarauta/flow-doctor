@@ -55,14 +55,14 @@ Data:
 - Projects KAFKA, HADOOP, HIVE, SPARK, HBASE, FLINK and CASSANDRA. Per project: every issue with a blocker link, with its full changelog (6,611 issues, 4,196 links between issues of the same project), and the created and resolved dates of every resolved issue, for the forecast check.
 - A link's dates come from "Link" entries in the changelog of either issue, removals included. A link with no entry counts from the day both issues existed. An issue counts as finished from its current Resolved date, so a reopened issue counts as open until its last resolution. Links to other projects are dropped.
 
-Blocker pick, on the first day of each month from 2014-02 to 2025-12 (988 project-days with at least one blocker):
+Blocker pick, on the first day of each month from 2014-02 to 2025-12 (988 project snapshots with at least one blocker):
 - The day's snapshot (open issues and the links standing that day) goes through the same `healthReport` the Health tab uses. Flow Doctor's pick is its first action (with the other blockers of a joint action, if any). The baseline is the open blocker with the oldest created date.
-- For each pick we take the issues it frees (all their open blockers are in the pick) and count, per freed issue, the days from that day until the pick was actually resolved, or the freed issue itself was, or the data ends, at most 365 days per issue. This is how much waiting clearing the pick that day would have ended.
+- For each pick we take the issues it frees (all their open blockers are in the pick) and count, per freed issue, the days from that day until the pick was actually resolved, or the freed issue itself was, or the data ends, at most 365 days per issue. This is a historical proxy of how much waiting clearing the pick that day could have ended. It runs the Health ranking with assignees blanked, so it does not test the agent's ownership filter.
 - The last year before the fetch is left out, so the waiting it counts is over.
 
 | | Flow Doctor | Oldest blocker first |
 |---|---|---|
-| Issues freed (sum over 988 days) | 1,962 | 1,130 |
+| Issues freed (sum over 988 snapshots) | 1,962 | 1,130 |
 | Issue-days of waiting ended | 572,349 | 374,812 |
 | Days it ended more waiting | 433 | 136 |
 
@@ -71,11 +71,14 @@ The two picks were the same on 283 days, and 419 days were ties on waiting. By p
 Read these with care:
 - The number of issues freed is close to what the ranking aims for, so it favours Flow Doctor by construction. The waiting ended is the fairer measure: it comes from when the blockers were really resolved, which the ranking never sees.
 - A link says one issue waits on another. It does not show the blocker caused the delay, and many Apache links stay in place long after anyone cares.
+- The Flow Doctor column can hold up to six tickets per snapshot, the baseline one. A matched recomputation with an equal number of oldest root blockers per snapshot gives a ratio of about 1.36 instead of 1.53. The script does not print this yet.
+- Waiting is measured to the blocker's actual resolution, even when the link was removed earlier.
+- Flow Doctor is worse than oldest-first on HBase (0.98) and Cassandra (0.89).
 - Month starts overlap: a blocker that stays open for years is counted again each month.
 
 Forecast check, on the first day of each month from 2014-02 to 2026-06 (1,035 project-days):
 - `forecast()` from `flow.js` with the last 12 weeks of resolved issues, for the next N issues, where N is the project's average output for six weeks. We compare its 50, 85 and 95% dates with the day the N-th issue after that day was resolved.
-- The dates held in 62%, 77% and 83% of the checks. The forecast is too sure of itself: its 85% date behaves like a 3-in-4 date. It assumes the pace of the last 12 weeks continues, and on Apache projects the pace often changes (bulk closes, releases).
+- The dates held in 62%, 77% and 83% of the checks. The forecast is too sure of itself: its 85% date behaves like a 3-in-4 date. The app labels each row "share of simulated runs" and shows these hit rates next to the table. It assumes the pace of the last 12 weeks continues, and on Apache projects the pace often changes (bulk closes, releases).
 
 ## Size of the answer
 

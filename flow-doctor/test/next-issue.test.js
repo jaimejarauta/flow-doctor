@@ -21,7 +21,9 @@ test('next issue: the unowned root blocker that frees the most, not the oldest t
   assert.equal(r.pick.issue, 'AB-3');
   assert.deepEqual(r.pick.frees, ['AB-7', 'AB-8']);
   assert.match(r.pick.why, /nobody owns it\. Clearing it frees AB-7, AB-8\./);
-  assert.deepEqual(r.heldByPeople, [{ issue: 'AB-2', assignee: 'Ana', frees: ['AB-4', 'AB-5', 'AB-6'] }]);
+  assert.deepEqual(r.heldByPeople, [{ issue: 'AB-2', assignee: 'Ana', frees: ['AB-4', 'AB-5', 'AB-6'], conditionalFrees: [], prerequisites: [] }]);
+  assert.equal(r.state, 'clear');
+  assert.equal(r.message, null);
   assert.deepEqual(r.insteadOf, { issue: 'AB-1', summary: 'issue 1', blocked: false, frees: [] });
 });
 
@@ -35,4 +37,27 @@ test('next issue: no pick when every blocker is owned, or nothing is blocked', a
   const calm = await run([issue(1), issue(2)]);
   assert.equal(calm.pick, null);
   assert.match(calm.message, /Nothing is blocked/);
+  assert.equal(calm.state, 'clear');
+});
+
+test('next issue: a loop or an unreadable blocker is never reported as "nothing is blocked"', async () => {
+  const loop = await run([issue(1, { blockedBy: [2] }), issue(2, { blockedBy: [1] })]);
+  assert.equal(loop.pick, null);
+  assert.equal(loop.state, 'loop');
+  assert.doesNotMatch(loop.message, /^Nothing is blocked/);
+  assert.match(loop.message, /Ask a person/);
+  const unread = await run([issue(1, { blockedBy: [99] })]); // AB-99 cannot be read (404)
+  assert.equal(unread.pick, null);
+  assert.equal(unread.state, 'unchecked');
+  assert.match(unread.message, /Ask a person/);
+});
+
+test('next issue: a pick that frees nothing alone names its prerequisites and their owners', async () => {
+  // AB-6 waits on AB-2 (Ana) and AB-3 (nobody): AB-3 frees AB-4 and AB-6 only together with Ana's ticket.
+  const r = await run([issue(2, { owner: 'Ana' }), issue(3), issue(4, { blockedBy: [2] }), issue(6, { blockedBy: [2, 3] })]);
+  assert.equal(r.pick.issue, 'AB-3');
+  assert.deepEqual(r.pick.frees, []);
+  assert.deepEqual(r.pick.conditionalFrees, ['AB-4', 'AB-6']);
+  assert.deepEqual(r.pick.prerequisites, [{ issue: 'AB-2', assignee: 'Ana' }]);
+  assert.match(r.pick.why, /only once AB-2 \(Ana\) is cleared too/);
 });

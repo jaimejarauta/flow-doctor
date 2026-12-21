@@ -32,11 +32,14 @@ Eight read-only tools. Pass a project key (`PAY`) or an issue key (`PAY-123`). P
 Use `days=3` for a fast team. Leave `days` out (or `null`) for the 7-day default.
 
 ## Picking work for a coding agent
-1. Before an agent starts on a project, call `next-issue-for-agent(projectKey="PAY")`. Work on `pick.issue`: it waits on nothing open, nobody owns it, and clearing it frees the issues in `pick.frees`. Tell the team why in one line, using `pick.why`.
-2. Never take an issue in `heldByPeople`. A person owns it. Tell the team it ranks higher and who owns it.
-3. `insteadOf` is the oldest open unowned issue, the one an agent working by age would have taken. `blocked: true` means it waits on other open issues, so work on it would stall. Mention it only to explain the choice.
-4. `pick: null` means there is nothing for an agent to take: relay `message`. When `alsoNeeded` is not empty, the issues are only freed once those are cleared too: say so.
-5. This tool only reads. If the agent assigns itself the issue with another tool, the next call skips it, so a second agent gets the next blocker.
+1. Before an agent starts on a project, call `next-issue-for-agent(projectKey="PAY")`. Read `state` first: `clear`, `loop`, `unchecked` or `partial`. When it is not `clear`, Flow Doctor could not read every blocker. Say that in one line and ask a person which issue to take. Never say "nothing is blocked" unless `state` is `clear`.
+2. `pick` is a recommendation, not a reservation. It waits on nothing open and nobody owned it when we read it. Tell the team why in one line, using `pick.why`. Before starting, check in Jira that it is still unassigned: another agent or a person may have taken it since.
+3. If the pick is an approval, a review or a decision (for example "Approve the security review"), it needs a person. Do not do it. Tell the team who should act.
+4. `pick.frees` are the issues freed by clearing the pick alone. `pick.conditionalFrees` are freed only once the `pick.prerequisites` are cleared too. Each prerequisite has an `assignee`: name them and say "only once X (owner) is cleared". Never present conditional frees as certain.
+5. Never take an issue in `heldByPeople`. A person owns it. Tell the team it ranks higher and who owns it. Its `frees`, `conditionalFrees` and `prerequisites` follow the same rule.
+6. `insteadOf` is the oldest open unowned issue, the one an agent working by age would have taken. `blocked: true` means it waits on other open issues, so work on it would stall. Mention it only to explain the choice.
+7. `pick: null` means there is nothing for an agent to take: relay `message`.
+8. This tool only reads and does not reserve anything. Two agents asking at the same time can get the same pick. Assign the ticket first, with another tool, and re-check ownership.
 
 ## Stand-up brief
 1. `standup-brief(projectKey="PAY")`. Read `brief` aloud, in order. Each sentence is short and complete: the actions first, then what became blocked or unblocked in the last 24 hours, then the top stuck issues.
