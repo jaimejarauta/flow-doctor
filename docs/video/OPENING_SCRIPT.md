@@ -1,4 +1,4 @@
-# New video opening (30-40 s): a real next-issue-for-agent call on production 2.19.0
+# New video opening (30-40 s): a real next-issue-for-agent call on production 2.20.0
 
 One message: an agent that takes the oldest ticket wastes its time; Flow Doctor sends it to the ticket that holds up the most work.
 Numbers used: two (tickets freed), one (change). Nothing else.
@@ -34,7 +34,7 @@ Terms to avoid on screen or in speech: MCP, root blocker, JSON. Say "ticket", "f
 ## How to record (owner)
 
 1. Create the LAUNCH project and the four tickets above. Leave Assignee empty (turn off auto-assign in project settings if it fills it).
-2. Check Flow Doctor is on production 2.19.0 on the site, and the admin has turned on the tools (Atlassian Administration, Connected apps, Flow Doctor) and you opened Flow health once for consent.
+2. Check Flow Doctor is on production 2.20.0 on the site, and the admin has turned on the tools (Atlassian Administration, Connected apps, Flow Doctor) and you opened Flow health once for consent.
 3. Dry run in the MCP client first. Confirm the first answer is LAUNCH-2 and `insteadOf` LAUNCH-1. If it differs, stop and tell the orchestrator.
 4. Reset: move LAUNCH-2 back to its first status for the take. After the Done change wait a few seconds, then ask again (Jira may serve the old result once; ask again if so, cut the wait in editing).
 5. Screen settings: 1920x1080, font size 34 or larger in the terminal, hide other tabs and notifications.
