@@ -117,7 +117,7 @@ async function healthData(p, days, standup = false) {
 export async function health({ projectKey: p, days = 7, graph = false }) {
   const r = await healthData(p, days);
   if (r.failed !== undefined || !r.h) return UNAVAILABLE({ score: null, today: [] }, r.failed);
-  const { graph: g, ...h } = r.h;
+  const { graph: g, blockedKeys, unverifiedKeys, ...h } = r.h; // the per-issue lists are for next-issue-for-agent only
   return { fetched: r.o.issues.length, ...h, ...(graph ? { graph: g } : {}), partial: r.o.truncated || r.h.timedOut || r.d.truncated, ...(r.d.truncated ? { doneTruncated: true } : {}), ...(r.o.truncated || r.h.timedOut ? { openCut: true } : {}) }; // a cut finished-issue search also makes the delivery estimate unavailable
 }
 
@@ -128,22 +128,23 @@ export async function health({ projectKey: p, days = 7, graph = false }) {
 export async function nextIssue({ projectKey: p }) {
   p = projectKey(p);
   const r = await healthData(p, 7);
-  if (!r.h) return UNAVAILABLE({ project: p, pick: null }, r.failed);
+  if (!r.h) return UNAVAILABLE({ project: p, pick: null, state: 'partial' }, r.failed);
   const roots = r.h.rootBlockers, partial = r.o.truncated || r.h.timedOut;
   const root = (k) => roots.find((x) => x.key === k);
-  const conditional = (b) => b.together.length > 0 || !!b.afterFrees;
-  const freesNow = (b) => (conditional(b) ? [] : b.frees); // freed by this ticket alone
-  const freesIf = (b) => (conditional(b) ? b.groupFrees : []); // freed only once the prerequisites are cleared too
-  const needs = (b) => [...new Set([...b.together, ...(b.after ?? [])])].map((k) => ({ issue: k, assignee: root(k)?.assignee ?? null }));
-  const at = roots.findIndex((b) => b.assignee === 'UNASSIGNED');
-  const held = roots.slice(0, at < 0 ? 3 : at).slice(0, 3).map((b) => ({ issue: b.key, assignee: b.assignee, frees: freesNow(b), conditionalFrees: freesIf(b), prerequisites: needs(b) }));
+  // `frees`: tickets whose only blocker is this one. `conditionalFrees`: tickets that wait on it and on other blockers; `prerequisites` are those other blockers.
+  const freesIf = (b) => b.conditional.map((c) => c.issue);
+  const needs = (b) => [...new Map(b.conditional.flatMap((c) => c.needs).map((n) => [n.issue, n])).values()];
+  const who = (n) => `${n.issue} (${n.readable === false ? 'we could not read it' : n.assignee ?? 'nobody owns it'})`;
+  const at = roots.findIndex((b) => b.unassigned);
+  const held = roots.slice(0, at < 0 ? 3 : at).slice(0, 3).map((b) => ({ issue: b.key, assignee: b.assignee, frees: b.frees, conditionalFrees: freesIf(b), prerequisites: needs(b) }));
   const b = roots[at];
   const list = (xs) => xs.join(', ');
-  const pick = b && { issue: b.key, summary: b.summary, status: b.status, frees: freesNow(b), conditionalFrees: freesIf(b), prerequisites: needs(b), downstream: b.blocks, alsoNeeded: b.together, issueDaysWaiting: b.issueDaysWaiting,
-    why: `It waits on nothing open, and nobody owns it. ${freesNow(b).length ? `Clearing it frees ${list(freesNow(b))}.` : freesIf(b).length ? `Alone it frees nothing yet. It frees ${list(freesIf(b))} only once ${list(needs(b).map((n) => `${n.issue} (${n.assignee === 'UNASSIGNED' ? 'nobody owns it' : n.assignee})`))} ${needs(b).length === 1 ? 'is' : 'are'} cleared too.` : `Alone it frees nothing yet: ${list(b.blocks)} also wait on other issues.`}` };
-  const blocked = new Set(roots.flatMap((x) => x.blocks));
+  const isAre = (xs) => (xs.length === 1 ? 'is' : 'are');
+  const pick = b && { issue: b.key, summary: b.summary, status: b.status, frees: b.frees, conditionalFrees: freesIf(b), prerequisites: needs(b), downstream: b.blocks, alsoNeeded: b.together, issueDaysWaiting: b.issueDaysWaiting,
+    why: `It waits on nothing open, and nobody owns it. ${b.frees.length ? `Clearing it frees ${list(b.frees)}.` : 'Alone it frees nothing yet.'}${freesIf(b).length ? ` ${list(freesIf(b))} ${isAre(freesIf(b))} freed only once ${list(needs(b).map(who))} ${isAre(needs(b))} cleared too.` : b.frees.length ? '' : ` ${list(b.blocks)} also wait on other issues further down.`}` };
+  // Same per-issue reading as Health: true = an open blocker, null = only blockers we could not read or follow, false = none open.
   const old = r.o.issues.filter((i) => !i.fields.assignee).sort((x, y) => Date.parse(x.fields.created) - Date.parse(y.fields.created))[0];
-  const insteadOf = old && old.key !== pick?.issue ? { issue: old.key, summary: old.fields.summary, blocked: blocked.has(old.key), frees: root(old.key) ? freesNow(root(old.key)) : [] } : null;
+  const insteadOf = old && old.key !== pick?.issue ? { issue: old.key, summary: old.fields.summary, blocked: r.h.blockedKeys.includes(old.key) ? true : r.h.unverifiedKeys.includes(old.key) ? null : false, frees: root(old.key)?.frees ?? [] } : null;
   // The read is only "clear" when nothing is cut, looped or unchecked. Anything else goes to a human.
   const state = partial ? 'partial' : r.h.cycle ? 'loop' : r.h.unverifiedBlockedCount > 0 || r.h.restrictedBlockers.length || r.h.traceTruncated || r.h.rankingSubset ? 'unchecked' : 'clear';
   const doubt = { partial: 'The search was cut, so blockers may be missing.', loop: 'Some issues wait on each other in a loop.', unchecked: 'Some blockers could not be read or followed.' }[state];

@@ -84,6 +84,7 @@ const blockerDetail = (issue, now) => ({
   summary: issue.fields.summary,
   status: issue.fields.status?.name,
   assignee: ownerOf(issue),
+  unassigned: issue.fields.assignee == null, // the flag, not the display name: a person can be called "UNASSIGNED"
   idleDays: daysInStatus(issue, now),
   ...(historyComplete(issue) ? {} : { estimated: true }),
 });
@@ -583,11 +584,11 @@ function todayList(rootBlockers, stuck, blocked, limit = 3) { // blocked: keys o
       issue: r.key,
       summary: r.summary,
       assignee: r.assignee,
-      action: r.action ?? (r.assignee === 'UNASSIGNED' ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`),
+      action: r.action ?? (r.unassigned ? `Assign an owner to ${r.key}` : `Ask ${r.assignee} to clear ${r.key}`),
       alsoNeeded: r.together ?? [],
       needsLine: r.needsLine, // per ticket, every approval it waits on: the same text the stand-up uses
-      ownerLine: group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`,
-      line: `Fix ${group.join(' and ')} today.${group.length > 1 ? ` ${anyAlone ? '' : `${group.length > 2 ? 'None' : 'Neither'} frees anything alone`}${r.groupFrees.length ? `${anyAlone ? '' : '. '}${once ? `Once ${once.slice(5)}, together` : 'Together'} they free ${n(r.groupFrees.length, 'issue')}` : ''}: ${r.needsLine}.` : r.afterFrees ? ` ${once ? `Once ${once.slice(5)}` : 'After the earlier actions'}, it frees ${n(r.groupFrees.length, 'issue')}.` : r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : ''} ${group.length > 1 ? `${r.action}.` : r.assignee === 'UNASSIGNED' ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
+      ownerLine: group.length > 1 ? `${r.action}.` : r.unassigned ? 'Nobody owns it.' : `${r.assignee} owns it.`,
+      line: `Fix ${group.join(' and ')} today.${group.length > 1 ? ` ${anyAlone ? '' : `${group.length > 2 ? 'None' : 'Neither'} frees anything alone`}${r.groupFrees.length ? `${anyAlone ? '' : '. '}${once ? `Once ${once.slice(5)}, together` : 'Together'} they free ${n(r.groupFrees.length, 'issue')}` : ''}: ${r.needsLine}.` : r.afterFrees ? ` ${once ? `Once ${once.slice(5)}` : 'After the earlier actions'}, it frees ${n(r.groupFrees.length, 'issue')}.` : r.frees.length ? ` It frees ${n(r.frees.length, 'issue')}.` : ''} ${group.length > 1 ? `${r.action}.` : r.unassigned ? 'Nobody owns it.' : `${r.assignee} owns it.`}${impact}${waited}`,
       why: `${effect}. ${r.status} ${age(r.idleDays, r.estimated)}.${waited}${undated}`,
       freesLine: `${effect}.`, // the panel's short line; `why` adds status, age and link age
       issueDaysWaiting: r.issueDaysWaiting,
@@ -707,6 +708,9 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   // Direct frees over every fetched open issue (not just the traced sample): X is freed by clearing R when R is its only blocker still standing, hidden ones included.
   for (const root of Object.values(rootMap)) root.frees = blockedAll.filter((i) => { const m = maybeBlockers(i, cache); return m.length === 1 && m[0] === root.key; }).map((i) => i.key);
   for (const root of Object.values(rootMap)) root.blocks = [...new Set([...root.blocks, ...root.frees])]; // downstream always includes what is freed
+  // Tickets that wait directly on this root and on other blockers too: freed by it only once their own other blockers are cleared.
+  const who = (k) => { const c = cache.get(k); return c ? { issue: k, assignee: c.fields.assignee?.displayName ?? null } : { issue: k, assignee: null, readable: false }; };
+  for (const root of Object.values(rootMap)) root.conditional = blockedAll.map((i) => [i.key, maybeBlockers(i, cache)]).filter(([, m]) => m.length > 1 && m.includes(root.key)).map(([issue, m]) => ({ issue, needs: m.filter((k) => k !== root.key).map(who) }));
   const byKey = new Map(open.map((i) => [i.key, i]));
   const hasHiddenBlocker = (i) => links(i).some((l) => ['unknown', 'unresolved'].includes(linkState(l, cache)));
   for (const root of Object.values(rootMap)) root.hidden = root.blocks.filter((k) => byKey.has(k) && hasHiddenBlocker(byKey.get(k)));
@@ -776,7 +780,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   for (const r of rootBlockers.filter((x) => x.together.length)) {
     const group = [r, ...r.together.map((k) => rootBlockers.find((p) => p.key === k))];
     const nm = (xs) => (xs.length > 5 ? [...xs.slice(0, 5), `${xs.length - 5} more`] : xs);
-    const asks = nm(group.filter((p) => p.assignee !== 'UNASSIGNED').map((p) => `${p.assignee} to clear ${p.key}`)), none = nm(group.filter((p) => p.assignee === 'UNASSIGNED').map((p) => p.key));
+    const asks = nm(group.filter((p) => !p.unassigned).map((p) => `${p.assignee} to clear ${p.key}`)), none = nm(group.filter((p) => p.unassigned).map((p) => p.key));
     r.action = [asks.length ? `Ask ${listOf(asks)}` : '', none.length ? `Assign an owner to ${listOf(none)}` : ''].filter(Boolean).join('. ');
     // Per ticket this group frees: every blocker it waits on directly. A fallback group's tickets wait on other issues first; their roots further back are named as such.
     const needs = new Map();
@@ -805,7 +809,7 @@ export async function healthReport(issues, getIssue, { minDays = 7, now = Date.n
   const scoreBreakdown = Object.fromEntries(Object.entries(lost).map(([k, v]) => [k, +(100 * Math.min(v, 1)).toFixed(1)]));
   const score = Math.round(100 * (1 - Math.min(1, lost.stuck + lost.blocked + lost.duplicates)));
   timedOut ||= Date.now() > deadline;
-  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, unverifiedBlocked: unverified.slice(0, 10).map((i) => i.key), today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), backlogIdleCount: backlog.length, backlogIdle: backlog.slice(0, 10), rootBlockers, graph: buildGraph({ open, cache, rootBlockers, now }), suggestedLinks: links3.slice(0, 10), suggestedLinksTotal: links3.length, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
+  return { openCount: open.length, score, scoreBreakdown, historyCoverage: coverage, unknownAgeCount: coverage.truncated + coverage.missing, unverifiedBlockedCount: unverified.length, unverifiedBlocked: unverified.slice(0, 10).map((i) => i.key), blockedKeys: blockedAll.map((i) => i.key), unverifiedKeys: unverified.map((i) => i.key), today: todayList(rootBlockers, stuck, [...blockedAll, ...unverified].map((i) => i.key)), blockedCount: blockedAll.length, blockedTraced: traced, cycle, stuckCount: stuck.length, stuckReturned: Math.min(stuck.length, 10), stuckTruncated: stuck.length > 10, stuck: stuck.slice(0, 10), backlogIdleCount: backlog.length, backlogIdle: backlog.slice(0, 10), rootBlockers, graph: buildGraph({ open, cache, rootBlockers, now }), suggestedLinks: links3.slice(0, 10), suggestedLinksTotal: links3.length, restrictedBlockers: [...restricted], duplicates: dupAll.slice(0, 5), duplicateCount: dupAll.length, duplicatesTruncated: dupAll.length > 5, traceTruncated: truncated, timedOut, rankingSubset: blockedAll.length > traced };
 }
 
 /** Follow nextPageToken until exhausted or `maxPages` reached. fetchPage(token) -> {issues, nextPageToken}. */
