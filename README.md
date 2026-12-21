@@ -2,12 +2,12 @@
 
 Two tickets are waiting on one unassigned task. Here's the task to pick up first: "Clear CHK-2 first. Nobody owns it. Clearing it frees CHK-1, CHK-3."
 
-Coding agents now pick up Jira tickets on their own. They take the oldest ticket, or the top of the backlog. Meanwhile one review that nobody owns holds up other tickets, and no agent ever looks at it.
+Coding agents now pick up Jira tickets on their own. They often take the oldest ticket, or the top of the backlog. Meanwhile one review that nobody owns holds up other tickets, and no agent ever looks at it.
 
 Flow Doctor shows a Jira team, and the coding agents working for it, which blocked issue to clear first. It shows who owns it now, or that nobody does.
 It is built for team leads, scrum masters and developers who run a daily stand-up, and for the AI assistants and coding agents that help them.
 
-We replayed 12 years of public Apache Jira history as a historical proxy of the Health ranking. In a matched comparison, its pick ended about 1.4 times as much waiting as the oldest blocker. It was worse on two of seven projects. [How we checked](#does-the-pick-help-we-replayed-apaches-jira).
+We replayed 12 years of public Apache Jira history as a historical proxy of the Health ranking. In a matched comparison (same number of tickets), its pick would have ended about 1.36 times as many issue-days of waiting as clearing the oldest root blockers first. It was worse on two of seven projects. [How we checked](#does-the-pick-help-we-replayed-apaches-jira).
 
 - Demo video (2:17): https://youtu.be/RKLHRraDBEs
 - Install: use the install link in the Devpost entry. You build nothing.
@@ -59,7 +59,7 @@ The examples below come from a three-issue test project, `CHK`. Two issues wait 
    - `skill.md` tells any assistant which tool to call and what to say when data is missing.
    - You can ask your assistant what to unblock, without opening Jira.
 6. **Which ticket should my coding agent take?** (MCP tool `next-issue-for-agent`)
-   - Before a coding agent starts work, it asks Flow Doctor for a ticket. It gets a recommendation: the root blocker that nobody owned when we read it and that frees the most other issues, with the reason. On `CHK` the answer is `CHK-2`: "It waits on nothing open, and nobody owns it. Clearing it frees CHK-1, CHK-3." That ticket is a security review, so the agent hands it to a person instead of doing it.
+   - Before a coding agent starts work, it asks Flow Doctor for a ticket. It gets a recommendation: the root blocker that nobody owned when we read it and that is the highest-ranked unowned root blocker, with the reason. On `CHK` the answer is `CHK-2`: "It waits on nothing open, and nobody owns it. Clearing it frees CHK-1, CHK-3." That ticket is a security review, so the agent hands it to a person instead of doing it.
    - The answer keeps what the ticket frees alone apart from what it frees only after other tickets are cleared, and names those tickets and their owners.
    - If Flow Doctor finds a dependency loop, cannot read a blocker, or its search was cut, it says so and tells the agent to ask a person. It only says "nothing is blocked" when it could read everything.
    - The answer also names the ticket an agent going by age would take. On `CHK` that is `CHK-1`, which cannot move until `CHK-2` is done.
@@ -76,7 +76,7 @@ Other Jira apps already draw blocker maps or find the longest chain. Flow Doctor
 Apache's Jira is public. We read the blocker links and finish dates of 7 large projects: Kafka, Hadoop, Hive, Spark, HBase, Flink and Cassandra. For the first day of every month from 2014 to 2025 (988 project snapshots), we rebuilt each project as it was that day and ran Flow Doctor's ranking on it. We compared its pick with a simple rule: "clear the oldest open blocker first".
 
 - **Issue-day:** one issue waiting for one day. For each issue a pick frees, we count the days it really went on waiting on that blocker afterwards, at most a year per issue.
-- **Result:** the replay is a historical proxy of the Health ranking (assignees were blanked, so it does not test the agent's ownership filter). Flow Doctor's pick, with up to six tickets, ended about 572,000 issue-days of waiting against 375,000 for one oldest blocker (1.5 times). That compares more tickets with fewer. A matched recomputation with an equal number of oldest root blockers per snapshot gives about 1.36 times.
+- **Result:** the replay is a historical proxy of the Health ranking (assignees were blanked, so it does not test the agent's ownership filter). Flow Doctor's pick, with up to six tickets, would have ended about 572,000 issue-days of waiting against 375,000 for one oldest blocker (1.5 times). That compares more tickets with fewer. A matched comparison with an equal number of oldest root blockers per snapshot gives about 1.36 times (`matchedRatio` in `docs/backtest-apache.json`).
 - It did much better on Hive and Hadoop, about the same on Flink, and worse on HBase and Cassandra. It is not a win everywhere.
 - **Forecast check:** on 1,035 past days we forecast when the next six weeks of work would be done. The date we call 85% likely held 77% of the time. Read it as a 3-in-4 date.
 - **Limits:** a link shows that one issue waits on another, not that it caused the delay. A blocker that stays open is counted again each month. Links to other projects are left out.

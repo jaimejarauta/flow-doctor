@@ -146,8 +146,8 @@ modules:
       function: nextIssue
       actionVerb: GET
       description: >
-        Use before a coding agent starts work: returns the unowned root blocker
-        that frees the most issues, and why. Blockers people own are listed in
+        Use before a coding agent starts work: returns the highest-ranked unowned
+        root blocker, and why. Blockers people own are listed in
         heldByPeople, never picked. insteadOf is the oldest unowned issue.
       inputs:
         projectKey:

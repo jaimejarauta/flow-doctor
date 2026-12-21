@@ -71,7 +71,7 @@ The two picks were the same on 283 days, and 419 days were ties on waiting. By p
 Read these with care:
 - The number of issues freed is close to what the ranking aims for, so it favours Flow Doctor by construction. The waiting ended is the fairer measure: it comes from when the blockers were really resolved, which the ranking never sees.
 - A link says one issue waits on another. It does not show the blocker caused the delay, and many Apache links stay in place long after anyone cares.
-- The Flow Doctor column can hold up to six tickets per snapshot, the baseline one. A matched recomputation with an equal number of oldest root blockers per snapshot gives a ratio of about 1.36 instead of 1.53. The script does not print this yet.
+- The Flow Doctor column can hold up to six tickets per snapshot, the baseline one. A matched comparison with an equal number of oldest root blockers per snapshot gives a ratio of about 1.36 instead of 1.53. The script prints it as `matchedRatio` in the summary.
 - Waiting is measured to the blocker's actual resolution, even when the link was removed earlier.
 - Flow Doctor is worse than oldest-first on HBase (0.98) and Cassandra (0.89).
 - Month starts overlap: a blocker that stays open for years is counted again each month.

@@ -131,8 +131,11 @@ export async function replayDay(project, day, end) {
   if (!first) return null; // only loops: no root to clear
   const ours = [first.issue, ...first.alsoNeeded];
   const oldest = [blockers.sort((a, b) => project.issues.get(a).created - project.issues.get(b).created)[0]];
+  // matched baseline: as many oldest root blockers (no open blocker of their own) as Flow Doctor's pick has tickets
+  const roots = blockers.filter((b) => !openBlockersOf.get(b)?.length).sort((a, b) => project.issues.get(a).created - project.issues.get(b).created);
+  const matched = roots.slice(0, ours.length);
   const score = (group) => { const f = freedBy(openBlockersOf, group); return { pick: group, freed: f.length, waitDays: Math.round(waitAfter(project.issues, group, f, day, end)) }; };
-  return { day: new Date(day).toISOString().slice(0, 10), blocked: [...openBlockersOf.values()].filter((b) => b.length).length, ours: score(ours), oldest: score(oldest) };
+  return { day: new Date(day).toISOString().slice(0, 10), blocked: [...openBlockersOf.values()].filter((b) => b.length).length, ours: score(ours), oldest: score(oldest), matched: score(matched) };
 }
 
 const monthStarts = (from, to) => { const out = []; const d = new Date(from); d.setUTCDate(1); d.setUTCHours(0, 0, 0, 0); for (d.setUTCMonth(d.getUTCMonth() + 1); d.getTime() <= to; d.setUTCMonth(d.getUTCMonth() + 1)) out.push(d.getTime()); return out; };
@@ -178,6 +181,8 @@ export async function run(projects, { from = Date.parse('2014-01-01'), end = Dat
     replayDays: days.length,
     freed: { ours: sum(days, (d) => d.ours.freed), oldest: sum(days, (d) => d.oldest.freed) },
     waitDays: { ours: sum(days, (d) => d.ours.waitDays), oldest: sum(days, (d) => d.oldest.waitDays) },
+    matchedWaitDays: { ours: sum(days, (d) => d.ours.waitDays), oldestRoots: sum(days, (d) => d.matched.waitDays) },
+    matchedRatio: +(sum(days, (d) => d.ours.waitDays) / sum(days, (d) => d.matched.waitDays)).toFixed(2),
     daysOursFreesMore: days.filter((d) => d.ours.freed > d.oldest.freed).length,
     daysOldestFreesMore: days.filter((d) => d.oldest.freed > d.ours.freed).length,
     samePick: days.filter((d) => d.ours.pick.join() === d.oldest.pick.join()).length,

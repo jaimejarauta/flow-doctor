@@ -22,10 +22,10 @@ Expected second answer (after LAUNCH-2 is Done): pick LAUNCH-3, frees LAUNCH-4. 
 |---|---|---|---|
 | 0-4 | Jira board LAUNCH, four cards, no assignees | Hold. Slow zoom on LAUNCH-1 (oldest, left) | "A coding agent is about to pick up work. Four tickets, and nobody owns any of them." |
 | 4-9 | Terminal or MCP client, empty prompt | Type: `Which Jira ticket in LAUNCH should I work on next? Ask Flow Doctor.` Press Enter | "So it asks Flow Doctor which one to take." |
-| 9-17 | Tool call `next-issue-for-agent projectKey=LAUNCH` returns | Highlight three lines: `pick: LAUNCH-2 Approve the security review`, `frees: LAUNCH-1, LAUNCH-3`, `not: LAUNCH-1 Ship the checkout redesign (blocked)` | "The oldest ticket is blocked, so Flow Doctor skips it. It picks the security review, because clearing it frees two tickets." |
+| 9-17 | Tool call `next-issue-for-agent projectKey=LAUNCH` returns | Highlight three JSON fields: `"issue": "LAUNCH-2"`, `"frees": [LAUNCH-1, LAUNCH-3]`, and `insteadOf` LAUNCH-1 with `"blocked": true` | "The oldest ticket is blocked, so Flow Doctor skips it. It picks the security review, because clearing it frees two tickets." |
 | 17-23 | Jira, LAUNCH-2 | Move LAUNCH-2 to Done (the one change). Show the board: LAUNCH-1 and LAUNCH-3 no longer flagged blocked | "We make one change in Jira: the review is done." |
 | 23-28 | Same prompt window | Type: `Ask again: which ticket next?` Press Enter | "The agent asks again." |
-| 28-36 | Tool call returns | Highlight `pick: LAUNCH-3 Write the data migration plan`, `frees: LAUNCH-4` | "Now the answer has moved on. The ticket that just came free is next, and it holds up the release notes." |
+| 28-36 | Tool call returns | Highlight `"issue": "LAUNCH-3"`, `"frees": [LAUNCH-4]`, and `insteadOf` LAUNCH-1 with `"blocked": false` | "Now the answer has moved on. Now it points at the ticket that holds up the release notes." |
 | 36-40 | Title card: Flow Doctor logo (docs/video/assets/flow-doctor-logo.png) | Cut to the existing v13 intro | "Flow Doctor points people, and their agents, at what holds up the most work." |
 
 Voiceover is about 85 words: at the v13 narration pace (Kokoro af_heart) that fits 36-40 s. If it runs long, cut the last line.
